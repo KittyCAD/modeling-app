@@ -1,10 +1,12 @@
-import { effect } from '@preact/signals-core'
+import { effect, signal } from '@preact/signals-core'
 import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
+import { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
 import * as settingsUtils from '@src/lib/settings/settingsUtils'
+import { darkModeMatcher, type ResolvedTheme, Themes } from '@src/lib/theme'
 import { area } from '@src/lib/workspaces/presets'
 import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -80,7 +82,6 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
             })
         ),
         registerCommands: fromCallback(() => () => {}),
-        watchSystemTheme: fromCallback(() => () => {}),
       },
     }),
     {
@@ -122,6 +123,71 @@ function createColorSettingsHarness(initialSettings = createSettings()) {
     },
   }
 }
+
+it('follows the palette mode without replacing the saved theme or retaining stale listeners', async () => {
+  const media = darkModeMatcher
+  if (!media) throw new Error('Missing system theme media query')
+  const matches = vi.spyOn(media, 'matches', 'get')
+  const changeSystemMode = (dark: boolean) => {
+    matches.mockReturnValue(dark)
+    media.dispatchEvent(new MediaQueryListEvent('change', { matches: dark }))
+  }
+  const mode = signal<ResolvedTheme | undefined>(Themes.Dark)
+  const settings = createSettings({
+    app: {
+      colorPalette: {
+        createSetting: () =>
+          Object.assign(
+            new Setting<string>({
+              defaultValue: 'fixed',
+              validate: () => true,
+            }),
+            { mode }
+          ),
+      },
+    },
+  })
+  const theme = settings.app.theme
+  const isDark = () => document.body.classList.contains('dark')
+  const previous = isDark()
+  const { actor, stop } = createColorSettingsHarness(settings)
+  try {
+    await waitFor(actor, (state) => state.matches('idle'))
+    changeSystemMode(false)
+    expect(isDark()).toBe(true)
+    actor.send({
+      type: 'set.app.theme',
+      data: { level: 'user', value: Themes.Light },
+      doNotPersist: true,
+    })
+    await waitFor(actor, (state) => state.matches('idle'))
+    expect(theme.current).toBe(Themes.Dark)
+    const config = theme.commandConfig
+    if (config?.inputType !== 'options')
+      throw new Error('Missing theme options')
+    expect(config.defaultValueFromContext?.(settings)).toBe(Themes.Light)
+    expect(
+      settingsUtils.getChangedSettingsAtLevel(settings, 'user').app?.theme
+    ).toBe(Themes.Light)
+    mode.value = undefined
+    expect(isDark()).toBe(false)
+    mode.value = Themes.Dark
+    expect(isDark()).toBe(true)
+
+    actor.send({ type: 'Set all settings', settings: createSettings() })
+    expect(isDark()).toBe(false)
+    changeSystemMode(true)
+    expect(isDark()).toBe(true)
+    mode.value = undefined
+    expect(isDark()).toBe(true)
+    actor.stop()
+    changeSystemMode(false)
+    expect(isDark()).toBe(true)
+  } finally {
+    stop()
+    document.body.classList.toggle('dark', previous)
+  }
+})
 
 describe('backface color persistence', () => {
   it.each([false, true])(

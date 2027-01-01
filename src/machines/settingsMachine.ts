@@ -1,5 +1,5 @@
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-import { batch } from '@preact/signals-core'
+import { batch, effect, signal } from '@preact/signals-core'
 import {
   createSettingsCommand,
   settingsWithCommandConfigs,
@@ -28,7 +28,7 @@ import {
 } from '@src/lib/settings/settingsUtils'
 import {
   darkModeMatcher,
-  getSystemTheme,
+  getResolvedTheme,
   setThemeClass,
   Themes,
 } from '@src/lib/theme'
@@ -244,25 +244,22 @@ export const settingsMachine = setup({
     >(({ input }) => loadSettings(input, input.currentProject)),
     watchSystemTheme: fromCallback<{
       type: 'update.themeWatcher'
-      theme: Themes
+      theme: Setting<Themes>
     }>(({ receive }) => {
-      const listener = (e: MediaQueryListEvent) => {
-        setThemeClass(e.matches ? Themes.Dark : Themes.Light)
-      }
-
-      receive((event) => {
-        if (event.type !== 'update.themeWatcher') {
-          return
-        } else {
-          if (event.theme === Themes.System) {
-            darkModeMatcher?.addEventListener('change', listener)
-          } else {
-            darkModeMatcher?.removeEventListener('change', listener)
-          }
-        }
+      const setting = signal<Setting<Themes>>()
+      receive(({ theme }) => {
+        setting.value = theme
       })
-
-      return () => darkModeMatcher?.removeEventListener('change', listener)
+      return effect(() => {
+        const mode = setting.value?.currentSignal.value
+        if (mode === undefined) return
+        setThemeClass(getResolvedTheme(mode))
+        if (mode !== Themes.System) return
+        const listener = (event: MediaQueryListEvent) =>
+          setThemeClass(event.matches ? Themes.Dark : Themes.Light)
+        darkModeMatcher?.addEventListener('change', listener)
+        return () => darkModeMatcher?.removeEventListener('change', listener)
+      })
     }),
     registerCommands: fromCallback<
       {
@@ -523,12 +520,6 @@ export const settingsMachine = setup({
       enqueue.assign({ deferredEvents })
       if (event) enqueue.raise(event)
     }),
-    setThemeClass: ({ context }) => {
-      const currentTheme = context.app.theme.current ?? Themes.System
-      setThemeClass(
-        currentTheme === Themes.System ? getSystemTheme() : currentTheme
-      )
-    },
     setEngineCameraProjection: () => {
       // Implementation moved to singletons.ts to provide necessary singletons.
     },
@@ -542,7 +533,7 @@ export const settingsMachine = setup({
     })),
     sendThemeToWatcher: sendTo('watchSystemTheme', ({ context }) => ({
       type: 'update.themeWatcher',
-      theme: context.app.theme.current,
+      theme: context.app.theme,
     })),
   },
 }).createMachine({
@@ -578,7 +569,7 @@ export const settingsMachine = setup({
   ],
   states: {
     idle: {
-      entry: ['setThemeClass', 'sendThemeToWatcher'],
+      entry: 'sendThemeToWatcher',
 
       on: {
         '*': {
@@ -621,11 +612,6 @@ export const settingsMachine = setup({
           actions: ['setSettingAtLevel', 'toastSuccess'],
         },
 
-        'set.app.theme': {
-          target: 'persisting settings',
-
-          actions: ['setSettingAtLevel', 'toastSuccess', 'sendThemeToWatcher'],
-        },
         'set.textEditor.textWrapping': {
           target: 'persisting settings',
 
@@ -691,7 +677,6 @@ export const settingsMachine = setup({
           actions: [
             'resetSettings',
             'toastSettingsReset',
-            'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
         },
@@ -753,7 +738,6 @@ export const settingsMachine = setup({
               replaceSettings(context, event.output)
             ),
             'flushDeferredSettingsEvents',
-            'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
         },
@@ -844,7 +828,6 @@ export const settingsMachine = setup({
             assign(({ context, event }) =>
               replaceSettings(context, event.output)
             ),
-            'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
         },
@@ -876,7 +859,6 @@ export const settingsMachine = setup({
               replaceSettings(context, event.output)
             ),
             'flushDeferredSettingsEvents',
-            'sendThemeToWatcher',
             'updateRegisteredCommands',
           ],
         },

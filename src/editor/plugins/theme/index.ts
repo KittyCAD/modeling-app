@@ -4,238 +4,164 @@ import { tags } from '@lezer/highlight'
 import { SKETCH_SELECTION_RGB_STR } from '@src/lib/constants'
 import { EditorView } from 'codemirror'
 
-const green = {
-  light: 'oklch(from var(--primary) calc(l - 0.1) calc(c) calc(h - 90))',
-  dark: 'oklch(from var(--primary) calc(l + 0.1) c calc(h - 90))',
-}
-const orange = {
-  light: 'oklch(from var(--primary) calc(l + 0.05) calc(c + .1) calc(h - 180))',
-  dark: 'oklch(from var(--primary) calc(l + 0.25) calc(c + .1) calc(h - 180))',
-}
-const textDefault = {
-  light: 'var(--chalkboard-100)',
-  dark: 'var(--chalkboard-20)',
-}
-const textFaded = {
-  light: 'var(--chalkboard-70)',
-  dark: 'var(--chalkboard-30)',
-}
-const magenta = {
-  light: 'oklch(from var(--primary) calc(l + 0.05) c calc(h + 90))',
-}
-const primary = {
-  light: 'var(--primary)',
-  dark: 'oklch(from var(--primary) calc(l + 0.15) c h)',
-}
-const codeMirrorSelectionBackground = `rgb(${SKETCH_SELECTION_RGB_STR}, 0.5)`
-const colors = {
-  green,
-  magenta,
-  orange,
-  primary,
-  textDefault,
-  textFaded,
-}
-const baseKclHighlights = HighlightStyle.define([
-  {
-    tag: [tags.keyword, tags.annotation],
-    color: colors.orange.light,
-  },
-  {
-    tag: [tags.number, tags.string, tags.tagName],
-    color: colors.green.light,
-    fontWeight: 'normal',
-  },
-  {
-    tag: [tags.attributeName, tags.definition(tags.propertyName)],
-    color: colors.magenta.light,
-    fontWeight: 'normal',
-  },
-  { tag: tags.function(tags.variableName), color: colors.textDefault.light },
-  {
-    tag: tags.definitionKeyword,
-    backgroundColor: 'oklch(from var(--primary) calc(l + 0.05) c h / .1)',
-    color: colors.primary.light,
-    borderRadius: '2px',
-  },
-  { tag: [tags.variableName], color: colors.primary.light },
-  { tag: tags.comment, color: colors.textFaded.light, fontStyle: 'italic' },
-  {
-    tag: tags.definition(tags.variableName),
-    color: colors.textFaded.light,
-    fontWeight: 'bold',
-  },
-  { tag: tags.controlOperator, color: colors.textFaded.light },
-  {
-    tag: [tags.paren, tags.brace, tags.bracket],
-    color: colors.textFaded.light,
-    fontWeight: 'bold',
-  },
-])
+type Mode = 'light' | 'dark'
 
-const darkKclHighlights = HighlightStyle.define(
-  [
-    ...baseKclHighlights.specs,
-    {
-      tag: [tags.keyword, tags.annotation],
-      color: colors.orange.dark,
-    },
-    {
-      tag: tags.definitionKeyword,
-      backgroundColor: 'oklch(from var(--primary) calc(l + 0.25) c h / .2)',
-      color: colors.primary.dark,
-    },
-    { tag: tags.function(tags.variableName), color: colors.textDefault.dark },
-    {
-      tag: [tags.variableName],
-      color: colors.primary.dark,
-    },
-    {
-      tag: [tags.number, tags.string, tags.tagName],
-      color: colors.green.dark,
-      fontWeight: 'normal',
-    },
-    { tag: tags.comment, color: 'var(--chalkboard-30)', fontStyle: 'italic' },
-    {
-      tag: tags.definition(tags.variableName),
-      color: 'var(--chalkboard-30)',
-      fontWeight: 'bold',
-    },
-    { tag: tags.atom, color: 'var(--chalkboard-40)' },
-    { tag: tags.controlOperator, color: 'var(--chalkboard-30)' },
-    {
-      tag: [tags.paren, tags.brace, tags.bracket],
-      color: 'var(--chalkboard-30)',
-      fontWeight: 'bold',
-    },
-  ],
-  {
-    themeType: 'dark',
-  }
-)
+// CodeMirror keeps highlight classes on open buffers. Resolve the palette in
+// CSS so even a change between two dark themes repaints existing tokens.
+const defaults = {
+  light: {
+    green: 'oklch(from var(--primary) calc(l - 0.1) calc(c) calc(h - 90))',
+    orange:
+      'oklch(from var(--primary) calc(l + 0.05) calc(c + .1) calc(h - 180))',
+    primary: 'var(--primary)',
+    definition: 'oklch(from var(--primary) calc(l + 0.05) c h / .1)',
+    text: 'var(--chalkboard-100)',
+    faded: 'var(--chalkboard-70)',
+    atom: 'inherit',
+  },
+  dark: {
+    green: 'oklch(from var(--primary) calc(l + 0.1) c calc(h - 90))',
+    orange:
+      'oklch(from var(--primary) calc(l + 0.25) calc(c + .1) calc(h - 180))',
+    primary: 'oklch(from var(--primary) calc(l + 0.15) c h)',
+    definition: 'oklch(from var(--primary) calc(l + 0.25) c h / .2)',
+    text: 'var(--chalkboard-20)',
+    faded: 'var(--chalkboard-30)',
+    atom: 'var(--chalkboard-40)',
+  },
+}
 
-const lightTheme = EditorView.theme(
-  {
-    '&': {
-      backgroundColor: '#fff',
-    },
-    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
-      {
-        backgroundColor: codeMirrorSelectionBackground,
+function kclHighlight(themeType: Mode) {
+  const fallback = defaults[themeType]
+  const punctuation = `var(--theme-text, ${fallback.faded})`
+  return syntaxHighlighting(
+    HighlightStyle.define(
+      [
+        {
+          tag: [tags.keyword, tags.annotation],
+          color: `var(--theme-keyword, ${fallback.orange})`,
+        },
+        {
+          tag: tags.number,
+          color: `var(--theme-number, ${fallback.green})`,
+          fontWeight: 'normal',
+        },
+        {
+          tag: [tags.string, tags.tagName],
+          color: `var(--theme-string, ${fallback.green})`,
+          fontWeight: 'normal',
+        },
+        {
+          tag: [tags.attributeName, tags.definition(tags.propertyName)],
+          color:
+            'var(--theme-accent, oklch(from var(--primary) calc(l + 0.05) c calc(h + 90)))',
+          fontWeight: 'normal',
+        },
+        {
+          tag: [tags.function(tags.variableName), tags.function(tags.name)],
+          color: `var(--theme-function, ${fallback.text})`,
+        },
+        {
+          tag: tags.definitionKeyword,
+          backgroundColor: `var(--theme-highlight, ${fallback.definition})`,
+          color: `var(--theme-keyword, ${fallback.primary})`,
+          borderRadius: '2px',
+        },
+        {
+          tag: tags.variableName,
+          color: `var(--theme-variable, ${fallback.primary})`,
+        },
+        {
+          tag: tags.comment,
+          color: `var(--theme-comment, ${fallback.faded})`,
+          fontStyle: 'italic',
+        },
+        {
+          tag: tags.definition(tags.variableName),
+          color: `var(--theme-variable, ${fallback.faded})`,
+          fontWeight: 'bold',
+        },
+        { tag: tags.atom, color: `var(--theme-number, ${fallback.atom})` },
+        { tag: tags.controlOperator, color: punctuation },
+        {
+          tag: [tags.paren, tags.brace, tags.bracket],
+          color: punctuation,
+          fontWeight: 'bold',
+        },
+      ],
+      { themeType }
+    )
+  )
+}
+
+function visualTheme(dark: boolean) {
+  return EditorView.theme(
+    {
+      '&': {
+        backgroundColor: dark ? 'transparent' : '#fff',
       },
-  },
-  {
-    dark: false,
-  }
-)
-const darkTheme = EditorView.theme(
-  {
-    '&': {
-      backgroundColor: 'transparent',
+      '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
+        {
+          backgroundColor: `var(--theme-selection, rgb(${SKETCH_SELECTION_RGB_STR}, 0.5))`,
+        },
     },
-    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
-      {
-        backgroundColor: codeMirrorSelectionBackground,
-      },
-  },
-  {
-    dark: true,
-  }
-)
+    { dark }
+  )
+}
+
+/** Keep the visual theme free of a KCL highlighter, which would suppress Markdown highlighting. */
+export const editorVisualTheme = {
+  light: visualTheme(false),
+  dark: visualTheme(true),
+}
+
+const lightKcl = kclHighlight('light')
+const darkKcl = kclHighlight('dark')
 
 /** Theme-gated KCL palettes for editors whose visual theme is managed separately. */
-export const editorKclHighlight = [
-  syntaxHighlighting(
-    HighlightStyle.define(baseKclHighlights.specs, { themeType: 'light' })
-  ),
-  syntaxHighlighting(darkKclHighlights),
-]
+export const editorKclHighlight = [lightKcl, darkKcl]
 
-/**
- * Nearly-empty themes that just mark themselves as light or dark
- * so our {@link syntaxHighlightingExtension} can apply its styling.
- */
 export const editorTheme = {
-  light: [lightTheme, syntaxHighlighting(baseKclHighlights)],
-  dark: [darkTheme, syntaxHighlighting(darkKclHighlights)],
+  light: [editorVisualTheme.light, lightKcl],
+  dark: [editorVisualTheme.dark, darkKcl],
 }
 
-/**
- * The visual (background/selection) theme only, without the KCL syntax
- * highlighter. Non-KCL editors — e.g. the plain-text/Markdown code pane — want
- * the light/dark look but must not register the KCL {@link HighlightStyle},
- * because CodeMirror resolves highlighters all-or-nothing: a KCL "main"
- * highlighter would suppress any other (e.g. Markdown) highlight style layered
- * on top of it.
- */
-export const editorVisualTheme = {
-  light: lightTheme,
-  dark: darkTheme,
+function markdownHighlight(themeType: Mode) {
+  const fallback = defaults[themeType]
+  const accent = `var(--theme-accent, ${fallback.primary})`
+  const text = `var(--theme-text, ${fallback.text})`
+  const muted = `var(--theme-muted, ${fallback.faded})`
+  return syntaxHighlighting(
+    HighlightStyle.define(
+      [
+        { tag: tags.heading, color: accent, fontWeight: 'bold' },
+        { tag: tags.strong, color: text, fontWeight: 'bold' },
+        { tag: tags.emphasis, color: text, fontStyle: 'italic' },
+        { tag: tags.strikethrough, textDecoration: 'line-through' },
+        { tag: tags.link, color: accent, textDecoration: 'underline' },
+        { tag: tags.url, color: accent },
+        {
+          tag: tags.monospace,
+          color: `var(--theme-string, ${fallback.green})`,
+        },
+        { tag: tags.list, color: `var(--theme-keyword, ${fallback.orange})` },
+        { tag: tags.quote, color: muted, fontStyle: 'italic' },
+        { tag: tags.contentSeparator, color: muted, fontWeight: 'bold' },
+        { tag: [tags.processingInstruction, tags.labelName], color: muted },
+        {
+          tag: tags.comment,
+          color: `var(--theme-comment, ${fallback.faded})`,
+          fontStyle: 'italic',
+        },
+      ],
+      { themeType }
+    )
+  )
 }
 
-// Markdown highlighting for the plain-text code pane. We can't reuse
-// CodeMirror's `defaultHighlightStyle` because its colors are tuned for a light
-// background and are unreadable on our dark theme. Instead, we mirror the KCL
-// theme's approach: palette-based colors with a dark override. A rule on the
-// base `heading` tag cascades to `heading1`–`heading6`.
-const baseMarkdownHighlights = HighlightStyle.define([
-  { tag: tags.heading, color: colors.primary.light, fontWeight: 'bold' },
-  { tag: tags.strong, color: colors.textDefault.light, fontWeight: 'bold' },
-  { tag: tags.emphasis, color: colors.textDefault.light, fontStyle: 'italic' },
-  { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: tags.link, color: colors.primary.light, textDecoration: 'underline' },
-  { tag: tags.url, color: colors.primary.light },
-  { tag: tags.monospace, color: colors.green.light },
-  { tag: tags.list, color: colors.orange.light },
-  { tag: tags.quote, color: colors.textFaded.light, fontStyle: 'italic' },
-  {
-    tag: tags.contentSeparator,
-    color: colors.textFaded.light,
-    fontWeight: 'bold',
-  },
-  {
-    tag: [tags.processingInstruction, tags.labelName],
-    color: colors.textFaded.light,
-  },
-  { tag: tags.comment, color: colors.textFaded.light, fontStyle: 'italic' },
-])
-
-const darkMarkdownHighlights = HighlightStyle.define(
-  [
-    ...baseMarkdownHighlights.specs,
-    { tag: tags.heading, color: colors.primary.dark, fontWeight: 'bold' },
-    { tag: tags.strong, color: colors.textDefault.dark, fontWeight: 'bold' },
-    { tag: tags.emphasis, color: colors.textDefault.dark, fontStyle: 'italic' },
-    { tag: tags.link, color: colors.primary.dark, textDecoration: 'underline' },
-    { tag: tags.url, color: colors.primary.dark },
-    { tag: tags.monospace, color: colors.green.dark },
-    { tag: tags.list, color: colors.orange.dark },
-    { tag: tags.quote, color: colors.textFaded.dark, fontStyle: 'italic' },
-    {
-      tag: tags.contentSeparator,
-      color: colors.textFaded.dark,
-      fontWeight: 'bold',
-    },
-    {
-      tag: [tags.processingInstruction, tags.labelName],
-      color: colors.textFaded.dark,
-    },
-    { tag: tags.comment, color: colors.textFaded.dark, fontStyle: 'italic' },
-  ],
-  { themeType: 'dark' }
-)
-
-/**
- * Theme-aware Markdown highlight styles for {@link editorVisualTheme}. Keyed by
- * resolved theme so the correct palette loads; the dark style is gated on
- * `EditorView.darkTheme`, so it only takes effect when the dark visual theme is
- * also active.
- */
 export const editorMarkdownHighlight = {
-  light: syntaxHighlighting(
-    HighlightStyle.define(baseMarkdownHighlights.specs, { themeType: 'light' })
-  ),
-  dark: syntaxHighlighting(darkMarkdownHighlights),
+  light: markdownHighlight('light'),
+  dark: markdownHighlight('dark'),
 }
 /** Compartment to allow us to reconfigure CodeMirror's theme dynamically outside of React */
 export const themeCompartment = new Compartment()

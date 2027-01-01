@@ -58,7 +58,11 @@ module.exports = {
         ...themeColors,
       },
       backgroundColor: surfaces,
-      textColor: { ...foregrounds, link: 'var(--link-text)' },
+      textColor: {
+        ...foregrounds,
+        link: 'var(--link-text)',
+        primary: 'oklch(var(--_accent, var(--_primary)) / <alpha-value>)',
+      },
       borderColor: { bg: surfaces },
       fontFamily: {
         sans: `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',

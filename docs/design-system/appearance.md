@@ -4,6 +4,43 @@ Components choose a visual role. `src/semanticColors.css` maps that role to the
 light/dark palette, and `tailwind.config.js` exposes opacity-capable utilities.
 A theme change updates CSS variables without changing component class lists.
 
+## Interface palettes
+
+In **Settings → User → App**, **Theme** sets your preferred mode to Light,
+Dark, or System. **Color palette** changes the workspace, editor syntax,
+selection colors, and 3D background. You can also switch palettes in Commands.
+
+- **Default** keeps the original neutral interface and syntax colors.
+- **Blueprint**, **Sandstone**, **Evergreen**, **Ultraviolet**, and
+  **Bubble Gum Pop** have separate light and dark color sets.
+- **Kimbie Dark** and **Pitch Black** always use dark mode. Switching back
+  to an adaptive palette restores your preferred mode.
+
+Model materials, axis colors, and status indicators retain their own colors.
+Retro CAD and Phosphor keep their black viewport backgrounds.
+
+To supply a palette from a bundled Plankton extension, contribute a
+`ColorPalette` to [`colorPalettesFacet`](../../src/lib/themes/registry/contract.ts).
+Provide a stable ID, a display label, and either a pair of `light` and `dark`
+color sets or a fixed `mode` and its `colors`. See the
+[built-in palettes](../../src/lib/themes/registry/palettes.ts). Use six-digit
+sRGB hex values. Check editor tokens against the editor background, interface
+text against panels and highlights, and white button labels against the action
+color. Kimbie Dark adapts [VS Code's Kimbie palette](https://github.com/microsoft/vscode/blob/main/extensions/theme-kimbie-dark/themes/kimbie-dark-color-theme.json)
+with extra contrast for small text.
+
+The `activePalette` factory resolves the saved ID and mode for all open
+scenes and the document. The document effect maps each role to a CSS variable
+and supplies the neutral scale used by existing opacity-aware utilities.
+CodeMirror resolves its token colors through CSS, so switching between two
+dark palettes also updates open buffers.
+
+The first contribution in Plankton precedence order wins a duplicate ID.
+`default` is reserved. If a saved palette is unavailable, the interface uses
+Default and retains the saved ID so the palette can return automatically.
+
+## Semantic roles
+
 Use surface utilities such as `bg-default` and `bg-2`, foreground utilities such
 as `text-default` and `text-2`, and border colors such as `b-4`.
 
@@ -42,8 +79,8 @@ existing lint command rejects warnings, so migrated code should be warning-free.
 ## Accents
 
 Use `ActionButton` with `variant="accent"` for a prominent call to action.
-Both themes use white text on a slightly darker shade of the primary blue
-for contrast. The regular `primary` variant uses a neutral surface.
+It uses white text over a darker shade of the palette's action color.
+The regular `primary` variant uses a neutral surface.
 
 Use the same badge in an Area wherever it appears. Keep the status label and
 icon visible. The paired classes in `semanticColors.css` set both ink and fill.
@@ -58,8 +95,8 @@ icon visible. The paired classes in `semanticColors.css` set both ink and fill.
 | `status-mint` | Aquarium published | Green on mint | Mint on deep green |
 | `status-rose` | Rejected or sync blocked | Red on blush | Pink on burgundy |
 
-Use `text-link` for inline actions on neutral surfaces. It resolves to deep
-blue in light mode and a lighter primary tint in dark mode. Feature Tree plane
+Use `text-link` for inline actions on neutral surfaces. It uses the palette's
+accent, with blue as the default. Feature Tree plane
 labels use their own blue, red and green pairs, independent of canvas colors.
 
 The Zookeeper announcement link and New badge share a text color derived

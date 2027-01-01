@@ -2573,6 +2573,25 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('changes canvas palettes within one theme and restores the default after switching back', () => {
+    const f = fixture()
+    const background = f.gpu.selectionHighlightRenderer.setBackgroundColor
+    try {
+      f.renderer.setTheme(Themes.Dark, '#221a0f')
+      expect(background).toHaveBeenLastCalledWith('#221a0f')
+      f.renderer.setTheme(Themes.Dark, '#001122')
+      expect(background).toHaveBeenLastCalledWith('#001122')
+      f.renderer.setViewportRendering('retrocad')
+      expect(background).toHaveBeenLastCalledWith('rgb(0, 0, 0)')
+      f.renderer.setViewportRendering('default')
+      expect(background).toHaveBeenLastCalledWith('#001122')
+      f.renderer.setTheme(Themes.Dark)
+      expect(background).toHaveBeenLastCalledWith('rgb(30, 30, 30)')
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('draws sketch lines in dark-theme colours on the black Retro CAD and Phosphor background', () => {
     const f = fixture()
     const setPlaneTheme = vi.spyOn(f.gpu.planeRenderer, 'setTheme')

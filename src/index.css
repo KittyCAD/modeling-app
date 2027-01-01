@@ -344,6 +344,56 @@ code,
   @apply bg-liquid-100 text-liquid-20;
 }
 
+:root[data-color-palette]
+  :is(#code-mirror-override, .code-mirror-override, .cm-mergeView) {
+  & .cm-editor,
+  & .cm-gutters,
+  & .cm-tooltip,
+  & .cm-completionInfo {
+    background-color: var(--theme-editor);
+    color: var(--theme-text);
+    border-color: var(--theme-border);
+  }
+
+  & .cm-gutters {
+    color: var(--theme-muted);
+  }
+
+  & .cm-activeLine,
+  & .cm-activeLineGutter {
+    /* CodeMirror draws the selection underneath the active line. */
+    background-color: color-mix(
+      in srgb,
+      var(--theme-highlight) 60%,
+      transparent
+    );
+    mix-blend-mode: normal;
+  }
+
+  & .cm-activeLineGutter,
+  & .cm-matchingBracket {
+    color: var(--theme-accent);
+  }
+
+  & .cm-matchingBracket,
+  & .cm-tooltip-autocomplete li[aria-selected="true"] {
+    background-color: var(--theme-selection);
+  }
+
+  & .cm-tooltip-autocomplete li[aria-selected="true"] {
+    color: var(--theme-text);
+  }
+
+  & .cm-content {
+    caret-color: var(--theme-accent);
+  }
+
+  & .cm-cursor,
+  & .cm-dropCursor {
+    border-left-color: var(--theme-accent);
+  }
+}
+
 :is(#code-mirror-override .cm-lineWrapping, .code-mirror-override .cm-content) {
   white-space: pre-wrap;
   word-break: normal;
