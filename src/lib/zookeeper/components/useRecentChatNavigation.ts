@@ -14,7 +14,6 @@ import {
   isDesignDraft,
   isHomePreview,
   workspaceTabHistory,
-  workspaceIdFromSearch,
 } from '@src/lib/workspaces/tabs'
 import { focusAreaControl, placeArea } from '@src/lib/workspaces/areaFocus'
 import { openAndRevealArea } from '@src/lib/workspaces/automation'
@@ -123,15 +122,17 @@ export function useRecentChatNavigation() {
         tabs.focusConversation(source)
       return sent
     }
+    const history = destination.state
+    const code =
+      'automaticWorkspace' in history &&
+      'preferredWorkspace' in history &&
+      (history.automaticWorkspace ?? history.preferredWorkspace) === 'code'
     const state =
       action.kind !== 'picker'
         ? {
             ...destination.state,
             revealArea: tabs.requestArea(destination.href, recentChats.areaId, {
-              keepVisibleIn:
-                workspaceIdFromSearch(
-                  new URL(destination.href, 'https://app.zoo.dev').searchParams
-                ) ?? 'modeling',
+              keepVisibleIn: home ? 'home.preview' : code ? 'code' : 'modeling',
             }),
           }
         : destination.state
