@@ -206,6 +206,15 @@ export function WorkspaceTabs() {
                     tab.id,
                     items.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1)
                   )
+                  const link = event.currentTarget
+                  requestAnimationFrame(() => {
+                    if (document.activeElement === link) {
+                      link.parentElement?.scrollIntoView?.({
+                        block: 'nearest',
+                        inline: 'nearest',
+                      })
+                    }
+                  })
                 }}
                 to={tab.href}
                 aria-current={selected ? 'page' : undefined}
