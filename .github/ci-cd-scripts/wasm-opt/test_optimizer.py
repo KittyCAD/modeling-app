@@ -19,6 +19,19 @@ main = wrapper['main']
 
 @patch.dict(os.environ, GITHUB_REPOSITORY='owner/app')
 class OptimizerTest(unittest.TestCase):
+    def test_binaryen_download_has_a_total_deadline_and_fails_closed(self):
+        with (
+            patch(
+                'subprocess.check_output',
+                side_effect=subprocess.TimeoutExpired('curl', 90),
+            ) as curl,
+            patch('subprocess.run') as install,
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            wrapper['optimize'](['--version'])
+        self.assertEqual(curl.call_args.kwargs.get('timeout'), 90)
+        install.assert_not_called()
+
     def test_other_commands_reach_binaryen_unchanged(self):
         for args in (
             [],

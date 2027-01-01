@@ -31,7 +31,21 @@ def key(source, flags):
 def optimize(args):
     with tempfile.TemporaryDirectory() as directory:
         url = 'https://github.com/WebAssembly/binaryen/releases/download/version_117/'
-        data = subprocess.check_output(['curl', '-fsSL', '--retry', '2', url + ARCHIVE])
+        # Bound each transfer and the entire download including retries.
+        data = subprocess.check_output(
+            [
+                'curl',
+                '-fsSL',
+                '--connect-timeout',
+                '10',
+                '--max-time',
+                '45',
+                '--retry',
+                '2',
+                url + ARCHIVE,
+            ],
+            timeout=90,
+        )
         if digest(data) != SHA256:
             raise ValueError('Unexpected Binaryen archive')
         executable = 'binaryen-version_117/bin/wasm-opt'
