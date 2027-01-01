@@ -51,4 +51,29 @@ describe('saving exported bytes', () => {
     )
     expect(await zip.file('model.bin')?.async('uint8array')).toEqual(binary)
   })
+
+  it.each([
+    {
+      names: ['part.step'],
+      fileName: `${'a'.repeat(251)}.step`,
+      expected: `${'a'.repeat(250)}.step`,
+    },
+    {
+      names: ['part.gltf', 'part.bin'],
+      fileName: `${'🔩'.repeat(62)}.gltf`,
+      expected: `${'🔩'.repeat(61)}.gltf.zip`,
+    },
+  ])(
+    'keeps the full suffix within 255 UTF-8 bytes for $names',
+    async ({ names, fileName, expected }) => {
+      await exportSave({
+        fileOperations: testFileOperations,
+        files: names.map((name) => ({ name, contents: new Uint8Array() })),
+        fileName,
+        toastId: 'export',
+      })
+      const [, name] = vi.mocked(browserSaveFile).mock.calls[0]
+      expect(name).toBe(expected)
+    }
+  )
 })
