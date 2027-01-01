@@ -276,7 +276,9 @@ async function openFunctionTree(
     isFunctionCallOperation
   )
   const openModeling = vi.fn()
+  document.body.append(owner.scene.element)
   onTestFinished(async () => {
+    owner.scene.element.remove()
     cleanupReact()
     execution.dispose()
     await opened.dispose()
@@ -543,6 +545,27 @@ coil = makeCoil( height = 10mm)`
   ]) {
     expect(await screen.findByTestId(`context-menu-${action}`)).toBeDisabled()
   }
+})
+
+it('keeps the command free when the owning Modeling pane stays collapsed', async () => {
+  const { owner, mount, openModeling } = await openFunctionTree(posts)
+  await mount()
+  owner.scene.element.remove()
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  onTestFinished(() => notify.mockRestore())
+  const row = await functionRow(/pillar Function call/)
+  fireEvent.doubleClick(row)
+  await waitFor(() =>
+    expect(notify).toHaveBeenCalledWith(
+      'Open the Modeling pane for this file to edit the call.'
+    )
+  )
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+  openModeling.mockImplementation(() =>
+    document.body.append(owner.scene.element)
+  )
+  fireEvent.doubleClick(row)
+  await screen.findByRole('region', { name: 'Edit post' })
 })
 
 it('switches drafts and reveals the right call even when both cached ranges point to the second call', async () => {
