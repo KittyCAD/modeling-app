@@ -7,12 +7,18 @@ import { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclManager } from '@src/lang/KclManager'
 import type { ModelingMachineContextValue } from '@src/machines/modelingMachineContext'
 import { toUtf16 } from '@src/lang/errors'
-import { sourceRangeFromRust } from '@src/lang/sourceRange'
+import { sourceRangeContains, sourceRangeFromRust } from '@src/lang/sourceRange'
 import {
   type Artifact,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import type { ArtifactGraph } from '@src/lang/wasm'
+import {
+  type ArtifactGraph,
+  type ExecState,
+  getRootOperations,
+  pathToNodeFromRustNodePath,
+  type Program,
+} from '@src/lang/wasm'
 import { useSingletons } from '@src/lib/boot'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
 import { buildFeatureTreeBodies } from '@src/lib/kcl/featureTree/model'
@@ -125,10 +131,16 @@ function BodyItem({
     ...(engineEntityId ? { engineEntityId } : {}),
     ...(patternIndex !== undefined ? { patternIndex } : {}),
   }
-  const selections: Selections = {
-    graphSelections: [selection],
+  const commandObjects = (): Selections => ({
+    graphSelections: [
+      bodyCommandTarget(
+        selection,
+        kclManager.ast,
+        kclManager.execStateSignal.value
+      ),
+    ],
     otherSelections: [],
-  }
+  })
 
   const isSelected = engineEntityId
     ? modelingContext.selectionRanges.graphSelections.some(
@@ -162,7 +174,7 @@ function BodyItem({
     onSelect()
     onDelete({
       modelingActor,
-      objects: selections,
+      objects: commandObjects(),
     })
   }
 
@@ -195,7 +207,7 @@ function BodyItem({
                     ast: kclManager.ast,
                     artifactGraph: kclManager.artifactGraph,
                     modelingActor,
-                    objects: selections,
+                    objects: commandObjects(),
                   })
                 } else {
                   onUnhide({
@@ -221,4 +233,46 @@ function BodyItem({
       </RowItemWithIconMenuAndToggle>
     </li>
   )
+}
+
+// A sweep created in a function points at a local extrusion. Hide and Delete
+// need the name of the particular call that returned this body at file scope.
+function bodyCommandTarget(
+  selection: Selection,
+  ast: Program,
+  state: ExecState
+): Selection {
+  const body = selection.artifact
+  if (body?.type !== 'sweep' || body.consumed) return selection
+  for (const op of getRootOperations(state.operations)) {
+    if (
+      op.type !== 'GroupBegin' ||
+      op.group.type !== 'FunctionCall' ||
+      !sourceRangeContains(op.group.functionSourceRange, body.codeRef.range)
+    ) {
+      continue
+    }
+    const first = op.nodePath.steps[0]
+    if (first?.type !== 'ProgramBodyItem') continue
+    const stmt = ast.body[first.index]
+    if (stmt?.type !== 'VariableDeclaration') continue
+    const { id, init } = stmt.declaration
+    if (
+      init.type !== 'CallExpressionKw' ||
+      init.start !== op.sourceRange[0] ||
+      init.end !== op.sourceRange[1]
+    ) {
+      continue
+    }
+    const result = state.variables[id.name]
+    if (result?.type === 'Solid' && result.value.artifactId === body.id) {
+      return {
+        codeRef: {
+          range: op.sourceRange,
+          pathToNode: pathToNodeFromRustNodePath(op.nodePath),
+        },
+      }
+    }
+  }
+  return selection
 }
