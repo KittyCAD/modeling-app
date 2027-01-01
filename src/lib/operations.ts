@@ -4437,6 +4437,7 @@ export function onDelete(props: {
 
 export async function onUnhide(props: {
   hideOperation: HideOperation
+  engineEntityId?: string
   targetArtifact: Artifact
   kclManager: KclManager
 }) {
@@ -4461,28 +4462,51 @@ export async function onUnhide(props: {
     'codeRef' in props.targetArtifact &&
     props.targetArtifact.codeRef
   ) {
-    // Multi-item case: remove that target artifact's name
-    const termToDelete = getVariableNameFromNodePath(
-      pathToNodeFromRustNodePath(props.targetArtifact.codeRef.nodePath),
-      modifiedAst,
-      wasmInstance
-    )
-    if (!termToDelete) {
-      return new Error(
-        'Variable name to delete not found while trying to unhide'
+    if (props.engineEntityId) {
+      // Pattern copies share a name. Match the clicked row to the evaluated
+      // elements since their order in hide() can differ from the pattern.
+      const inline = err(hideCall) ? null : hideCall.node.unlabeled
+      const ids = getHideOperationArtifactIds(props.hideOperation)
+      if (
+        inline?.type !== 'ArrayExpression' ||
+        ids.length !== inline.elements.length ||
+        !ids.includes(props.engineEntityId)
+      ) {
+        return new Error(
+          'Could not match the selected pattern copy to the hidden list'
+        )
+      }
+      inline.elements = inline.elements.filter(
+        (_, i) => ids[i] !== props.engineEntityId
       )
-    }
+      if (inline.elements.length === 0) {
+        const error = deleteTopLevelStatement(modifiedAst, pathToNode)
+        if (error) return error
+      }
+    } else {
+      // Multi-item case: remove that target artifact's name
+      const termToDelete = getVariableNameFromNodePath(
+        pathToNodeFromRustNodePath(props.targetArtifact.codeRef.nodePath),
+        modifiedAst,
+        wasmInstance
+      )
+      if (!termToDelete) {
+        return new Error(
+          'Variable name to delete not found while trying to unhide'
+        )
+      }
 
-    const deleteResult = deleteTermFromUnlabeledArgumentArray(
-      props.kclManager.ast,
-      pathToNode,
-      wasmInstance,
-      termToDelete
-    )
-    if (err(deleteResult)) {
-      return deleteResult
+      const deleteResult = deleteTermFromUnlabeledArgumentArray(
+        props.kclManager.ast,
+        pathToNode,
+        wasmInstance,
+        termToDelete
+      )
+      if (err(deleteResult)) {
+        return deleteResult
+      }
+      modifiedAst = deleteResult
     }
-    modifiedAst = deleteResult
   } else {
     // Single item case: Delete the node
     const result = deleteTopLevelStatement(modifiedAst, pathToNode)

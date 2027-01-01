@@ -201,6 +201,7 @@ function BodyItem({
                   onUnhide({
                     hideOperation,
                     targetArtifact: artifact,
+                    engineEntityId,
                     kclManager,
                   })
                     .then((result) => {
