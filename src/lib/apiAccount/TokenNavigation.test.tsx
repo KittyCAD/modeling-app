@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { contribute, provide, Registry, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -107,7 +108,8 @@ async function setup() {
     ],
     { initialEntries: ['/home?workspace=home.dashboard'] }
   )
-  render(<TestView service={routes} router={router} />)
+  const { container } = render(<TestView service={routes} router={router} />)
+  const view = within(container)
   const create = async () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Create an API Token' })
@@ -120,12 +122,14 @@ async function setup() {
   await create()
   const id = tabs.activeId.peek()
   const visit = async (name: string) => {
-    const link = screen.getAllByRole('link', { name })[0]
+    const nav = view.getByRole('navigation', { name: 'Workspace tabs' })
+    const link = within(nav).getAllByRole('link', { name })[0]
     fireEvent.click(link)
     await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'))
   }
   return {
     create,
+    view,
     tabs,
     id,
     router,
@@ -332,7 +336,7 @@ it('reuses the Interface tab for each saved shortcut without creating a key', as
     expect(
       screen.queryByRole('button', { name: /Account Settings|Billing/ })
     ).toBeNull()
-    click(label)
+    fireEvent.click(flow.view.getByRole('button', { name: label }))
     const region = await screen.findByRole('region', { name: pane })
     await waitFor(() => expect(region).toHaveFocus())
     if (heading)

@@ -7,7 +7,7 @@ import {
   presentation,
 } from '@src/lib/editors/testViews'
 import { language } from '@codemirror/language'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import {
   factory as defineFactory,
   Registry,
@@ -185,11 +185,13 @@ describe('editors extension', () => {
     requireSuccess(service.createAreaGroup(standalone))
     const owned = requireSuccess(service.createEditor())
     const view = requireSuccess(service.createAreaGroup(owned))
+    expect(service.currentProjectAreaGroups.value).toEqual([view])
     expect(service.areaGroupsForProject(first)).toEqual([view])
     registry.required(projectSessionService).closeProject()
     const reopened = selectProject()
     expect(service.areaGroupsForProject(first)).toEqual([])
     expect(service.areaGroupsForProject(reopened)).toEqual([])
+    expect(service.currentProjectAreaGroups.value).toEqual([])
   })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
@@ -483,6 +485,30 @@ describe('editors extension', () => {
     expect(view.state.readOnly).toBe(false)
     expect(first.undo()).toBe(true)
     expect(view.state.doc.toString()).toBe('')
+  })
+  it('undoes consecutive keystrokes separately from a KCL rename', () => {
+    const service = registry.required(editorsService)
+    const original = 'width = 3\nanswer = width + 2'
+    const renamed = 'breadth = 3\nanswer = breadth + 2'
+    const editor = requireSuccess(service.openEditor('/main.kcl', original))
+    const view = codeSurface(service, editor)
+    view.dispatch({
+      changes: { from: 0, to: original.length, insert: renamed },
+      userEvent: 'rename',
+      annotations: Transaction.time.of(1000),
+    })
+    for (const from of [0, 1]) {
+      view.dispatch({
+        changes: { from, insert: '/' },
+        userEvent: 'input.type',
+        annotations: Transaction.time.of(1001 + from),
+      })
+    }
+    expect(editor.contents.peek()).toBe(`//${renamed}`)
+    expect(editor.undo()).toBe(true)
+    expect(editor.contents.peek()).toBe(renamed)
+    expect(editor.undo()).toBe(true)
+    expect(editor.contents.peek()).toBe(original)
   })
   it('names a new buffer without replacing its document, history, or explicitly selected Code surface', async () => {
     const service = registry.required(editorsService)

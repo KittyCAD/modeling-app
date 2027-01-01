@@ -1,17 +1,11 @@
-import { cloudProjectId } from '@src/lib/projectSession/next/types'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { observations as homeProjects } from '@src/registry/contracts/homeProjects'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement } from 'react'
-import { observations as cloud } from '@src/lib/cloudProjects/registry/contract'
-import { REGEXP_UUIDV4 } from '@src/lib/constants'
-import { isDesktop } from '@src/lib/isDesktop'
 import {
-  DownloadDesktopMenuItem,
   ExportProjectMenuItem,
   ImportProjectMenuItem,
-  OpenDesktopMenuItem,
   ProjectSettingsMenuItem,
   RenameProjectMenuItem,
   RevealProjectMenuItem,
@@ -42,21 +36,12 @@ export const projectMenuActions = factory({
   dependencies: {
     homeProjects,
     files,
-    cloud,
     commands: observeService(commandSystemService),
     router: observeService(routerService),
     keymap: observeService(keymapService),
     scopes: observe(keymapScopesFacet),
   },
-  create: ({
-    homeProjects,
-    files,
-    cloud,
-    commands,
-    router,
-    keymap,
-    scopes,
-  }) => {
+  create: ({ homeProjects, files, commands, router, keymap, scopes }) => {
     const shortcut = (id: string) => {
       const service = keymap.current.value
       return (
@@ -149,31 +134,6 @@ export const projectMenuActions = factory({
             group: 'files',
             order: 30,
             Component: Archive,
-          },
-          {
-            id: 'project.desktop.open',
-            group: 'navigation',
-            order: 19,
-            Component: OpenDesktopMenuItem,
-            isVisible: (session) => {
-              const project = session.project.value
-              const id = cloudProjectId(project)
-              return (
-                !isDesktop() &&
-                !!id &&
-                REGEXP_UUIDV4.test(id) &&
-                (!!project.version ||
-                  cloud.cloudStorageService.current.value?.pathFor(id) ===
-                    project.contents.path)
-              )
-            },
-          },
-          {
-            id: 'project.desktop.download',
-            group: 'navigation',
-            order: 20,
-            Component: DownloadDesktopMenuItem,
-            isVisible: () => !isDesktop(),
           },
         ] satisfies ProjectMenuItem[]
       ).map((item) =>

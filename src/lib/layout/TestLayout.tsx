@@ -1,7 +1,7 @@
 import { useApp } from '@src/lib/boot'
 import { LayoutRootNode } from '@src/lib/layout/components'
 import { testLayoutConfig } from '@src/lib/layout/configs/test'
-import { testAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
+import type { AreaLibrary, AreaTypeDefinition } from '@src/lib/layout/types'
 import type { Layout, LayoutWithMetadata } from '@src/lib/layout/types'
 import { applyPaneOpenBehavior } from '@src/lib/layout/utils'
 import { useEffect, useState } from 'react'
@@ -55,3 +55,27 @@ export function TestLayout() {
     />
   )
 }
+
+function testArea(name: string): AreaTypeDefinition {
+  return {
+    hide: () => false,
+    Component: () => (
+      <div className="self-stretch flex-1 grid place-content-center">
+        {name}
+      </div>
+    ),
+  }
+}
+
+const testAreaLibrary = Object.freeze({
+  featureTree: testArea('Feature Tree'),
+  bodies: testArea('bodies'),
+  namedViews: testArea('Views'),
+  modeling: testArea('Modeling Scene'),
+  ttc: testArea('Zookeeper'),
+  codeEditor: testArea('Code Editor'),
+  files: testArea('File Explorer'),
+  logs: testArea('Logs'),
+  variables: testArea('Variables'),
+  debug: testArea('Debug'),
+} satisfies AreaLibrary)
