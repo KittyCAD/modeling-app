@@ -1,20 +1,11 @@
 import type { WebSocketResponse } from '@kittycad/lib'
 import type { KclManager } from '@src/lang/KclManager'
 import { createKclManagerTestHarness } from '@src/lang/testHelpers/kclManagerTestHarness'
-import { getAllOperations } from '@src/lang/wasm'
-import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
-import {
-  getFunctionCallNode,
-  isFunctionCallOperation,
-  prepareToEditFunctionCall,
-} from '@src/lib/operations'
 import {
   getCalculatedKclExpressionValue,
   stringToKclExpression,
 } from '@src/lib/kclHelpers'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
-import { modelingMachine } from '@src/machines/modelingMachine'
-import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import * as UserFeatures from '@src/machines/userFeaturesMachine'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -73,110 +64,6 @@ afterEach(() => {
 })
 
 describe('KCL inputs in the model context', () => {
-  async function editableInputsAfterChange(before: string, after: string) {
-    const { app, kclManager } = createKclManagerTestHarness(before)
-    mockEngine(kclManager)
-    await kclManager.executeCode()
-    kclManager.updateCodeEditor(after, {
-      shouldExecute: false,
-      shouldWriteToDisk: false,
-    })
-    await kclManager.executeCode()
-    kclManager.modelingState = modelingMachine.resolveState({
-      value: 'idle',
-      context: generateModelingMachineDefaultContext({
-        kclManager,
-        wasmInstance: await kclManager.wasmInstancePromise,
-        commandBarActor: app.commands.actor,
-        engineCommandManager: app.engineCommandManager,
-        rustContext: app.rustContext,
-        machineManager: app.machineManager,
-      }),
-    })
-    const calls = getAllOperations(kclManager.lastSuccessfulOperations).filter(
-      isFunctionCallOperation
-    )
-    const inputs = []
-    for (const operation of calls) {
-      const edit = await prepareToEditFunctionCall({ operation, kclManager })
-      if (edit instanceof Error) throw edit
-      inputs.push(Object.values(edit.argDefaultValues))
-    }
-    return inputs
-  }
-
-  it('keeps distinct calls editable when a cached offset matches a new call', async () => {
-    const definitions = `@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn f(@x) { return x }
-a = `
-    const inputs = await editableInputsAfterChange(
-      definitions + ' '.repeat('f(10)\nb = '.length) + 'f(10)',
-      definitions + 'f(10)\nb = f(20)'
-    )
-    expect(inputs).toEqual([['10'], ['20']])
-  })
-
-  it('keeps a moved call distinct from its cached range after rendering again', async () => {
-    const prefix = `@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn post(height) { return height }
-a = `
-    const before = `${prefix}${' '.repeat(23)}post(height = 100)`
-    const after = `${prefix}post(height = 100)
-s = sketch(on = XY) {}`
-    const { kclManager } = createKclManagerTestHarness(before)
-    mockEngine(kclManager)
-    await kclManager.executeCode()
-    kclManager.updateCodeEditor(after, {
-      shouldExecute: false,
-      shouldWriteToDisk: false,
-    })
-    await kclManager.executeCode()
-    await kclManager.executeCode()
-    const operation = getAllOperations(
-      kclManager.lastSuccessfulOperations
-    ).find(isFunctionCallOperation)
-    expect(operation).toBeDefined()
-    if (!operation) return
-    const call = getFunctionCallNode(
-      operation,
-      kclManager.ast,
-      await kclManager.wasmInstancePromise
-    )
-    expect(call).toBeDefined()
-    expect(operation.sourceRange[1]).not.toBe(call?.end)
-    expect(
-      getArtifactFromRange(operation.sourceRange, kclManager.artifactGraph)
-        ?.type
-    ).toBe('sketchBlock')
-  })
-
-  it.each([
-    ['increment(10, by)', 'increment( 10, by)', ['10', 'by']],
-    ['increment(by, 10)', 'increment(by,  10)', ['by', '10']],
-    // The old first call range now coincides exactly with the second call.
-    [
-      ' '.repeat('increment(10) - '.length) + 'increment(10) - increment(20)',
-      'increment(10) - increment(20)',
-      ['10'],
-    ],
-  ])(
-    'opens the first input in a reformatted top-level call using %s',
-    async (before, after, expected) => {
-      const definitions = `@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn increment(@x, by? = 1) { return x + by }
-by = 2
-answer = `
-      const inputs = await editableInputsAfterChange(
-        definitions + before,
-        definitions + after
-      )
-      expect(inputs[0]).toEqual(expected)
-    }
-  )
-
   it.each([undefined, '1.0', '2.0', '"3.0-preview"'])(
     'uses model variables and units for KCL %s',
     async (version) => {

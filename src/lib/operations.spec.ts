@@ -7,7 +7,6 @@ import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { modelingMachine } from '@src/machines/modelingMachine'
-import { generateModelingMachineDefaultContext } from '@src/machines/modelingSharedContext'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
 
@@ -22,7 +21,8 @@ import {
 } from '@src/lang/wasm'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import { runCommand } from '@src/lib/commands/operation'
-import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
+import { openMachineModelingOwner } from '@src/lib/kcl/machine/host'
 import { resolveArguments } from '@src/components/ModelingDialog/arguments'
 import {
   enterEditFlow,
@@ -46,7 +46,7 @@ import {
   getCalculatedKclExpressionValue,
   stringToKclExpression,
 } from '@src/lib/kclHelpers'
-import { enginelessExecutor, getKclCommandValue } from '@src/lib/testHelpers'
+import { enginelessExecutor } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -249,198 +249,179 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
-  async function loadFunctionCall(code: string) {
-    const world = await buildTheWorldAndNoEngineConnection()
-    const { kclManager, rustContext, instance } = world
-    const path = kclManager.path
-    onTestFinished(() => {
-      kclManager.path = path
-      vi.restoreAllMocks()
-      world.engineCommandManager.tearDown({
-        route: 'user-requested',
-        initiatedBy: 'client',
+  async function loadFunctionCall(code: string, before?: string) {
+    const opened = await openMachineTestView('local', before ?? code)
+    onTestFinished(opened.dispose)
+    const {
+      view: { editor },
+      native,
+      behavior,
+      scene,
+      deps,
+      invalidated,
+    } = opened
+    let owner = opened.owner
+    if (before) {
+      // Re-render in the same runtime so KCL can reuse the previous call.
+      await owner.dispose()
+      editor.dispatch({
+        changes: { from: 0, to: editor.state.doc.length, insert: code },
       })
-    })
-    const ast = assertParse(code, instance)
-    const executed = await enginelessExecutor(ast, rustContext)
-    const operation = getAllOperations(executed.operations).find(
+      await native.execute({
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(code)]]),
+      })
+      const next = await openMachineModelingOwner(
+        behavior,
+        scene,
+        deps,
+        invalidated
+      )
+      if (isErr(next)) throw next
+      owner = next
+      onTestFinished(() => next.dispose())
+    }
+    const { model: kclManager, rust: rustContext } = owner
+    const calls = getAllOperations(kclManager.lastSuccessfulOperations).filter(
       isFunctionCallOperation
     )
-    if (!operation) throw new Error('Expected a function call')
-    kclManager.adoptExecution(code, ast, executed)
-    const source = vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
-    const context = generateModelingMachineDefaultContext({
-      ...world,
-      wasmInstance: instance,
-    })
-    const setMode = (value: string) => {
-      kclManager.modelingState = modelingMachine.resolveState({
-        value,
-        context,
+    if (!calls.length) throw new Error('Expected a function call')
+    const render = vi.fn(async () => {})
+    const prepare = (operation = calls[0]) =>
+      prepareToEditFunctionCall({
+        operation,
+        kclManager,
+        owningView: { editor, render, isCurrent: () => true },
       })
+    return {
+      kclManager,
+      rustContext,
+      commands: deps.commands,
+      editor,
+      render,
+      prepare,
+      calls,
+      operation: calls[0],
     }
-    setMode('idle')
-    return { world, operation, source, path, setMode }
   }
 
-  it('does not save a validated edit without an owning editor', async () => {
-    const source = `@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn post(height) { return height }
-pillar = post(height = 10mm)`
-    const { world, operation } = await loadFunctionCall(source)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
+  async function editCall(code: string) {
+    const loaded = await loadFunctionCall(code)
+    const { commands, kclManager, rustContext } = loaded
+    const edit = await loaded.prepare()
     if (isErr(edit)) throw edit
-    const height = await getKclCommandValue(
-      '20mm',
-      world.instance,
-      world.rustContext
-    )
-    const values = { argument0: height }
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
-      })
-    ).toBeUndefined()
-    const undoDepth = world.kclManager.undoDepth.value
-    expect(await runCommand(edit.command, values)).toEqual(
-      new Error('Function call editing is unavailable in this view.')
-    )
-    expect(world.kclManager.code).toBe(source)
-    expect(world.kclManager.undoDepth.value).toBe(undoDepth)
-  })
-
-  it('lets the renderer handle a zero-height extrusion after saving the call', async () => {
-    const code = `@settings(kclVersion = 3.0)
-base = sketch(on = XY) {
-  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
-}
-profile = region(segments = [base.c])
-@(feature_tree = true)
-fn post(height) { return extrude(profile, length = height) }
-pillar = post(height = 10mm)`
-    const { world, operation } = await loadFunctionCall(code)
-    const { editor, dispose } = modelingTestContext()
-    onTestFinished(dispose)
-    editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: code },
-    })
-    const render = vi.fn(async () => {
-      expect(editor.contents.peek()).toBe(
-        code.replace('height = 10mm', 'height = 0mm')
+    const { command, argDefaultValues } = edit
+    async function resolve(overrides: Record<string, string>) {
+      const values = await resolveArguments(
+        { selectedCommand: command, argumentsToSubmit: {} },
+        { ...argDefaultValues, ...overrides },
+        rustContext,
+        kclManager.ast
       )
-    })
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-      owningView: { editor, render, isCurrent: () => true },
-    })
-    if (isErr(edit)) throw edit
-    const values = await resolveArguments(
-      { selectedCommand: edit.command, argumentsToSubmit: {} },
-      { argument0: '0mm' },
-      world.rustContext,
-      world.kclManager.ast
-    )
-    if (isErr(values)) throw values
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
+      if (isErr(values)) throw values
+      return values
+    }
+    const review = async (overrides: Record<string, string>) =>
+      command.reviewValidation?.({
+        ...commands.actor.getSnapshot().context,
+        argumentsToSubmit: await resolve(overrides),
       })
-    ).toBeUndefined()
+    const submit = async (overrides: Record<string, string>) =>
+      runCommand(command, await resolve(overrides))
+    return { ...loaded, ...edit, resolve, review, submit }
+  }
+
+  it.each([
+    {
+      target: 'f(20)',
+      before: 'f(10)',
+      after: 'f(10)\nb = f(20)',
+      expected: [['10'], ['20']],
+    },
+    {
+      target: 'sketch',
+      before: 'f(10)',
+      after: 'f(10)\ns = sketch(on = XY) {}',
+      expected: [['10']],
+    },
+    {
+      target: 'f(20)',
+      before: 'f(10) - f(20)',
+      after: 'f(10) - f(20)',
+      expected: [['10'], ['20']],
+    },
+  ])(
+    'opens the right inputs when a cached offset points at $target in $after',
+    async ({ target, before, after, expected }) => {
+      const prefix = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn f(@x) { return x }
+a = `
+      const offset = after.indexOf(target)
+      const { calls, prepare } = await loadFunctionCall(
+        prefix + after,
+        prefix + ' '.repeat(offset) + before
+      )
+      const inputs = []
+      for (const call of calls) {
+        const edit = await prepare(call)
+        if (isErr(edit)) throw edit
+        inputs.push(Object.values(edit.argDefaultValues))
+      }
+      expect(inputs).toEqual(expected)
+    }
+  )
+
+  it('saves valid KCL before asking the renderer to handle a zero radius', async () => {
+    const code = `@settings(kclVersion = 3.0)
+fn coil(radius) {
+  return helix(revolutions = 5, angleStart = 0, radius = radius, length = 20mm, axis = Z)
+}
+part = coil(radius = 10mm)`
+    const { review, submit, editor, render } = await editCall(code)
+    const change = { argument0: '0mm' }
+    expect(await review(change)).toBeUndefined()
     expect(editor.contents.peek()).toBe(code)
-    expect(await runCommand(edit.command, values)).toBeUndefined()
+    expect(await submit(change)).toBeUndefined()
+    expect(editor.contents.peek()).toBe(
+      code.replace('radius = 10mm', 'radius = 0mm')
+    )
     expect(render).toHaveBeenCalledOnce()
     expect(editor.undo()).toBe(true)
     expect(editor.contents.peek()).toBe(code)
   })
 
-  it('keeps experimental expressions valid while editing another field', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0, experimentalFeatures = allow)
+  it.each([
+    '10mm as originalHeight',
+    '3 + (4 * 3 /* note */)',
+    '3 + (4 * 3 // note\n)',
+  ])('preserves %s exactly when changing another field', async (height) => {
+    const code = `@settings(kclVersion = 3.0, experimentalFeatures = allow)
 @(feature_tree = true)
 fn post(height, doubled) { return if doubled { height * 2 } else { height } }
-pillar = post(height = 10mm as originalHeight, doubled = false)`)
-    const { kclManager, rustContext } = world
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const values = await resolveArguments(
-      { selectedCommand: edit.command, argumentsToSubmit: {} },
-      { ...edit.argDefaultValues, argument1: 'true' },
-      rustContext,
-      kclManager.ast
+pillar = post(height = ${height}, doubled = false)`
+    const { argDefaultValues, review, submit, editor } = await editCall(code)
+    expect(argDefaultValues.argument0).toBe(height)
+    expect(await review({ argument0: '12' })).toBeUndefined()
+    const change = { argument1: 'true' }
+    expect(await review(change)).toBeUndefined()
+    expect(await submit(change)).toBeUndefined()
+    expect(editor.contents.peek()).toBe(
+      code.replace('doubled = false', 'doubled = true')
     )
-    if (isErr(values)) throw values
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
-      })
-    ).toBeUndefined()
   })
 
-  it.each(['3 + (4 * 3 /* note */)', '3 + (4 * 3 // note\n)'])(
-    'keeps grouped expression %s while editing another field',
-    async (height) => {
-      const source = `@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn post(height, by) { return height + by }
-pillar = post(height = ${height}, by = 1)`
-      const { world, operation } = await loadFunctionCall(source)
-      const edit = await prepareToEditFunctionCall({
-        operation,
-        kclManager: world.kclManager,
-      })
-      if (isErr(edit)) throw edit
-      expect(edit.argDefaultValues.argument0).toBe(height)
-      const values = await resolveArguments(
-        { selectedCommand: edit.command, argumentsToSubmit: {} },
-        { ...edit.argDefaultValues, argument1: '2' },
-        world.rustContext,
-        world.kclManager.ast
-      )
-      if (isErr(values)) throw values
-      expect(
-        await edit.command.reviewValidation?.({
-          ...world.commandBarActor.getSnapshot().context,
-          argumentsToSubmit: values,
-        })
-      ).toBeUndefined()
-      const replaced = await resolveArguments(
-        { selectedCommand: edit.command, argumentsToSubmit: {} },
-        { argument0: '12', argument1: '1' },
-        world.rustContext,
-        world.kclManager.ast
-      )
-      if (isErr(replaced)) throw replaced
-      expect(
-        await edit.command.reviewValidation?.({
-          ...world.commandBarActor.getSnapshot().context,
-          argumentsToSubmit: replaced,
-        })
-      ).toBeUndefined()
-    }
-  )
-
   it('parses a KCL 4 argument without executing it outside its call scope', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+    const { rustContext, command, argDefaultValues, resolve } =
+      await editCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 @(feature_tree = false)
 fn rating(body: Block) { return 2 }
 @(feature_tree = true)
 fn post(height) { return height }
 score = post(height = rating() {})`)
-    const { kclManager, rustContext } = world
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const height = edit.command.args?.argument0
+    const height = command.args?.argument0
     if (height?.inputType !== 'kcl') throw new Error('Expected a KCL field')
-    expect(edit.argDefaultValues.argument0).toBe('rating() {}')
+    expect(argDefaultValues.argument0).toBe('rating() {}')
     const evaluate = vi.spyOn(rustContext, 'evaluateExpression')
     const value = await getCalculatedKclExpressionValue(
       'rating() {}',
@@ -448,91 +429,57 @@ score = post(height = rating() {})`)
       height
     )
     expect(value).toMatchObject({ astNode: { type: 'CallExpressionKw' } })
-    const submitted = await resolveArguments(
-      { selectedCommand: edit.command, argumentsToSubmit: {} },
-      { argument0: 'rating() {} ' },
-      rustContext,
-      kclManager.ast
-    )
-    expect(submitted).toMatchObject({ argument0: { valueText: 'rating() {}' } })
+    expect(await resolve({ argument0: 'rating() {} ' })).toMatchObject({
+      argument0: { valueText: 'rating() {}' },
+    })
     expect(evaluate).not.toHaveBeenCalled()
   })
 
-  it('does not edit a shared call inside a wrapper from just one row', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
+  it.each([
+    [
+      'repeated wrapper',
+      'multiple',
+      `@(feature_tree = true)
 fn post(height) { return height }
 @(feature_tree = false)
 fn wrapper(@h) { return post(height = h) }
 a = wrapper(10mm)
-b = wrapper(20mm)`)
-    const result = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    expect(result).toMatchObject({
-      message: expect.stringContaining('multiple'),
-    })
-  })
-
-  it('directs a single call inside a function body to the code editor', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
+b = wrapper(20mm)`,
+    ],
+    [
+      'single wrapper',
+      'inside function bodies',
+      `@(feature_tree = true)
 fn post(height) { return height }
 @(feature_tree = false)
 fn wrapper() { return post(height = 10mm) }
-result = wrapper()`)
-    expect(
-      await prepareToEditFunctionCall({
-        operation,
-        kclManager: world.kclManager,
-      })
-    ).toMatchObject({
-      message: expect.stringContaining('inside function bodies'),
-    })
-  })
-
-  it('rejects a shared call when one execution is hidden from the feature tree', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
+result = wrapper()`,
+    ],
+    [
+      'hidden execution',
+      'inside function bodies',
+      `@(feature_tree = true)
 fn visible(height) { return height }
 @(feature_tree = false)
 fn hidden(height) { return height }
 @(feature_tree = false)
 fn wrapper(f) { return f(height = 10mm) }
 a = wrapper(f = visible)
-b = wrapper(f = hidden)`)
-    const { kclManager } = world
-    expect(
-      getAllOperations(kclManager.lastSuccessfulOperations).filter(
-        isFunctionCallOperation
-      )
-    ).toHaveLength(1)
-    expect(
-      await prepareToEditFunctionCall({ operation, kclManager })
-    ).toMatchObject({
-      message: expect.stringContaining('inside function bodies'),
-    })
-  })
-
-  it('directs a single map callback to the code editor', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn post(@height) {
-  doubled = height * 2
-  return doubled
-}
-heights = map([10mm], f = post)`)
-    const result = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    expect(result).toMatchObject({
-      message: expect.stringContaining('callback'),
+b = wrapper(f = hidden)`,
+    ],
+    [
+      'map callback',
+      'callback',
+      `@(feature_tree = true)
+fn post(@height) { return height }
+heights = map([10mm], f = post)`,
+    ],
+  ])('directs a %s to the code editor', async (_, message, body) => {
+    const { prepare } = await loadFunctionCall(
+      `@settings(kclVersion = 3.0)\n${body}`
+    )
+    expect(await prepare()).toMatchObject({
+      message: expect.stringContaining(message),
     })
   })
 
@@ -546,50 +493,29 @@ fn makePost(height, doubled? = false, caption? = "a") {
 height = 10mm
 post = makePost(height, height, doubled = false, caption = "a")`
     // Debug Wasm asserts on duplicate shorthand, so only the editor sees the duplicate.
-    const { world, operation, source } = await loadFunctionCall(
+    const { prepare, kclManager } = await loadFunctionCall(
       code.replace('height, height', 'height')
     )
-    source.mockReturnValue(code)
-    world.kclManager.lastSuccessfulCode = code
-    expect(
-      await prepareToEditFunctionCall({
-        operation,
-        kclManager: world.kclManager,
-      })
-    ).toMatchObject({
+    vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
+    kclManager.lastSuccessfulCode = code
+    expect(await prepare()).toMatchObject({
       message: expect.stringContaining('supplies height more than once'),
     })
-    expect(world.kclManager.code).toBe(code)
   })
 
   it.each([
     ['@body: Block', 'post(height) {}'],
     ['@values: [number; 2]', 'post(height, 3, 4)'],
   ])('keeps shorthand editable alongside %s', async (input, call) => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+    const edit =
+      await editCall(`@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
 @(feature_tree = true)
 fn post(${input}, height) { return height }
 height = 10mm
 answer = ${call}`)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
     expect(edit.argDefaultValues).toEqual({ argument0: 'height' })
     expect(edit.command.args?.argument0.displayName).toBe('height')
-    const height = await getKclCommandValue(
-      '20mm',
-      world.instance,
-      world.rustContext
-    )
-    expect(
-      await edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: { argument0: height },
-      })
-    ).toBeUndefined()
+    expect(await edit.review({ argument0: '20mm' })).toBeUndefined()
   })
 
   it('keeps a qualified input separate from shorthand after formatting leaves cached ranges behind', async () => {
@@ -598,15 +524,12 @@ import "std::math"
 @(feature_tree = true)
 fn plus(@x, PI, input) { return x + PI + input }
 sum = plus(math::PI, PI, input = 2 + 3)`
-    const { world, operation, source } = await loadFunctionCall(code)
-    const { kclManager } = world
     const formatted = code.replace(
       'plus(math::PI, PI, input = 2 + 3)',
       '  plus( math::PI, PI, input=2+3)'
     )
-    source.mockReturnValue(formatted)
-    kclManager.lastSuccessfulCode = formatted
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
+    const { prepare } = await loadFunctionCall(formatted, code)
+    const edit = await prepare()
     if (isErr(edit)) throw edit
     expect(Object.values(edit.argDefaultValues)).toEqual([
       'math::PI',
@@ -617,77 +540,42 @@ sum = plus(math::PI, PI, input = 2 + 3)`
     expect(edit.command.args?.argument2.displayName).toBe('input')
   })
 
-  it('finds an unlabeled input after shorthand when older operations omit its position', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
-@(feature_tree = true)
-fn increment(@x, by) { return x + by }
-by = 2
-answer = increment(by, 10)`)
-    const { kclManager } = world
-    if (
-      operation.type !== 'GroupBegin' ||
-      operation.group.type !== 'FunctionCall'
-    )
-      throw new Error('Expected a function call')
-    expect(operation.group.inputIndex).toBe(1)
-    delete operation.group.inputIndex
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    expect(Object.values(edit.argDefaultValues)).toEqual(['by', '10'])
-    expect(edit.command.args?.argument0.displayName).toBe('by')
-    expect(edit.command.args?.argument1.displayName).toBe('Unlabeled input')
-  })
-
-  it.each([0, undefined])(
-    'keeps the first unlabeled input after formatting with position %s',
-    async (inputIndex) => {
+  it.each([
+    { args: 'by, 10', defaults: ['by', '10'], index: 1 },
+    { args: '10, by', defaults: ['10', 'by'], index: 0 },
+  ])(
+    'finds the input in increment($args) after formatting, including older executions',
+    async ({ args, defaults, index }) => {
       const code = `@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x, by) { return x + by }
 by = 2
-answer = increment(    10, by)`
-      const { world, operation, source } = await loadFunctionCall(code)
-      const { kclManager } = world
-      if (
-        operation.type !== 'GroupBegin' ||
-        operation.group.type !== 'FunctionCall'
+answer = increment(${args})`
+      const { operation, prepare } = await loadFunctionCall(
+        code,
+        code.replace(args, '    ' + args)
       )
-        throw new Error('Expected a function call')
-      operation.group.inputIndex = inputIndex
-      const formatted = code.replace(
-        'increment(    10, by)',
-        'increment(10, by)'
-      )
-      source.mockReturnValue(formatted)
-      kclManager.lastSuccessfulCode = formatted
-      const edit = await prepareToEditFunctionCall({ operation, kclManager })
-      if (isErr(edit)) throw edit
-      expect(Object.values(edit.argDefaultValues)).toEqual(['10', 'by'])
-      expect(edit.command.args?.argument0.displayName).toBe('Unlabeled input')
+      expect(operation.group.inputIndex).toBe(index)
+      for (const position of [index, undefined]) {
+        operation.group.inputIndex = position
+        const edit = await prepare()
+        if (isErr(edit)) throw edit
+        expect(Object.values(edit.argDefaultValues)).toEqual(defaults)
+        expect(edit.command.args?.[`argument${index}`].displayName).toBe(
+          'Unlabeled input'
+        )
+      }
     }
   )
 
   it('keeps the explicit input when by is provided', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
+    const { review } = await editCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x, by? = 1) { return x + by }
 by = 20
 answer = 5 |> increment(10)`)
-    const { kclManager, instance, rustContext } = world
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const key = Object.keys(edit.argDefaultValues)[0]
-    const review = async (input: string) =>
-      edit.command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: {
-          [key]: await getKclCommandValue(input, instance, rustContext),
-        },
-      })
-    expect(await review('by + 1')).toBeUndefined()
-    expect(await review('by')).toMatchObject({
+    expect(await review({ argument0: 'by + 1' })).toBeUndefined()
+    expect(await review({ argument0: 'by' })).toMatchObject({
       message: expect.stringContaining('shorthand argument'),
     })
   })
@@ -696,66 +584,36 @@ answer = 5 |> increment(10)`)
     ['2', '5 |> myDiff(10, by)'],
     ['nothing()', 'myDiff(10, by)'],
   ])('rejects duplicate shorthand for by = %s', async (by, call) => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
+    const { review } = await editCall(`@settings(kclVersion = 3.0)
 @(feature_tree = false)
 fn nothing(value?) { return value }
 @(feature_tree = true)
 fn myDiff(@x, by? = 1) { return x - by }
 by = ${by}
 answer = ${call}`)
-    const { kclManager, rustContext } = world
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    const values = await resolveArguments(
-      { selectedCommand: edit.command, argumentsToSubmit: {} },
-      { ...edit.argDefaultValues, argument0: 'by' },
-      rustContext,
-      kclManager.ast
-    )
-    if (isErr(values)) throw values
-    const error = await edit.command.reviewValidation?.({
-      ...world.commandBarActor.getSnapshot().context,
-      argumentsToSubmit: values,
-    })
-    expect(error).toMatchObject({
+    expect(await review({ argument0: 'by' })).toMatchObject({
       message: expect.stringContaining('shorthand argument'),
     })
   })
 
   it('skips an omitted optional argument named constructor', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
+    const { argDefaultValues } = await editCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn post(height, constructor? = 5) { return height }
 @(feature_tree = false)
 fn nothing(value?) { return value }
 answer = post(height = 10, constructor = nothing())`)
-    const edit = await prepareToEditFunctionCall({
-      operation,
-      kclManager: world.kclManager,
-    })
-    if (isErr(edit)) throw edit
-    expect(edit.argDefaultValues).toEqual({ argument0: '10' })
+    expect(argDefaultValues).toEqual({ argument0: '10' })
   })
 
   it('can reopen and edit a scalar pipe substitution', async () => {
-    const { world, operation } =
-      await loadFunctionCall(`@settings(kclVersion = 3.0)
+    const { argDefaultValues, resolve } =
+      await editCall(`@settings(kclVersion = 3.0)
 @(feature_tree = true)
 fn increment(@x) { return x + 1 }
 answer = 5 |> increment(%)`)
-    const { kclManager, rustContext } = world
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    expect(edit.argDefaultValues).toEqual({ argument0: '%' })
-    const submitted = await resolveArguments(
-      { selectedCommand: edit.command, argumentsToSubmit: {} },
-      edit.argDefaultValues,
-      rustContext,
-      kclManager.ast
-    )
-    expect(submitted).toMatchObject({ argument0: { valueText: '%' } })
+    expect(argDefaultValues).toEqual({ argument0: '%' })
+    expect(await resolve({})).toMatchObject({ argument0: { valueText: '%' } })
   })
 
   it('opens an array bound call and blocks stale edits', async () => {
@@ -767,54 +625,42 @@ fn floorCount(@n) {
 }
 levels = [0..<floorCount((8 + 2) / 2)]
 `
-    const { world, operation, source, path, setMode } =
-      await loadFunctionCall(code)
-    const { kclManager, rustContext, instance } = world
-    const update = vi
-      .spyOn(kclManager, 'updateCodeEditor')
-      .mockImplementation(() => {})
-    source.mockReturnValue(`${code}\nnewValue = 1`)
-    expect(
-      await prepareToEditFunctionCall({ operation, kclManager })
-    ).toBeInstanceOf(Error)
-    source.mockReturnValue(code)
-    const edit = await prepareToEditFunctionCall({ operation, kclManager })
-    if (isErr(edit)) throw edit
-    expect(Object.values(edit.argDefaultValues)).toEqual(['(8 + 2) / 2'])
-    const { command } = edit
-    const key = Object.keys(command.args ?? {})[0]
-    const values = {
-      [key]: await getKclCommandValue('10', instance, rustContext),
-    }
-    const review = () =>
-      command.reviewValidation?.({
-        ...world.commandBarActor.getSnapshot().context,
-        argumentsToSubmit: values,
-      })
-    expect(await review()).toBeUndefined()
-    values[key] = await getKclCommandValue('20', instance, rustContext)
-    expect(await runCommand(command, values)).toBeInstanceOf(Error)
-    expect(update).not.toHaveBeenCalled()
-    values[key] = await getKclCommandValue('10', instance, rustContext)
+    const {
+      kclManager,
+      prepare,
+      editor,
+      render,
+      review,
+      submit,
+      argDefaultValues,
+    } = await editCall(code)
+    const { path, modelingState } = kclManager
+    if (!modelingState) throw new Error('Missing Modeling state')
+    expect(argDefaultValues.argument0).toBe('(8 + 2) / 2')
+    const change = { argument0: '10' }
+    expect(await review(change)).toBeUndefined()
+    expect(await submit({ argument0: '20' })).toBeInstanceOf(Error)
     for (const mode of ['animating to sketch solve mode', 'sketchSolveMode']) {
-      setMode(mode)
-      expect(
-        await prepareToEditFunctionCall({ operation, kclManager })
-      ).toBeInstanceOf(Error)
-      expect(await runCommand(command, values)).toBeInstanceOf(Error)
-      expect(update).not.toHaveBeenCalled()
+      kclManager.modelingState = modelingMachine.resolveState({
+        value: mode,
+        context: modelingState.context,
+      })
+      expect(await prepare()).toBeInstanceOf(Error)
+      expect(await submit(change)).toBeInstanceOf(Error)
     }
-    setMode('idle')
+    kclManager.modelingState = modelingState
     kclManager.path = 'another-file.kcl'
     const stale = new Error(
       'The code changed. Close this dialog and reopen the function to edit it.'
     )
-    expect(await review()).toEqual(stale)
-    expect(await runCommand(command, values)).toEqual(stale)
+    expect(await review(change)).toEqual(stale)
+    expect(await submit(change)).toEqual(stale)
     kclManager.path = path
-    source.mockReturnValue(`${code}\nnewValue = 1`)
-    expect(await runCommand(command, values)).toEqual(stale)
-    expect(update).not.toHaveBeenCalled()
+    vi.spyOn(kclManager, 'code', 'get').mockReturnValue(`${code}\nnewValue = 1`)
+    expect(await prepare()).toBeInstanceOf(Error)
+    expect(await submit(change)).toEqual(stale)
+    expect(editor.contents.peek()).toBe(code)
+    expect(render).not.toHaveBeenCalled()
   })
 
   it('shows one top-level definition in source order before repeated calls', async () => {

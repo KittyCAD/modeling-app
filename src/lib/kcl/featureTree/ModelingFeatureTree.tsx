@@ -6,6 +6,7 @@ import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { resolveToCodeRef } from '@src/lang/queryAst'
 import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
+  clearFeatureTreeSelection,
   FeatureTreeContents,
   type FeatureTreeRowHost,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
@@ -18,7 +19,9 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
-import { isFunctionCallOperation } from '@src/lib/operations'
+import { isErr } from '@src/lib/trap'
+import { sourceRangesEqual } from '@src/lang/sourceRange'
+import { prepareToEditFunctionCall } from '@src/lib/operations'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 /** The machine adapter lends row actions and selection from the view that owns the execution. */
@@ -53,13 +56,7 @@ export function ModelingFeatureTree({
         return
       if (sourceOnly && model.isShiftDown) return
       if (sourceOnly) {
-        owner.actor.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'completeSelection',
-            selection: { graphSelections: [], otherSelections: [] },
-          },
-        })
+        clearFeatureTreeSelection(owner.actor)
         setSelectedSource({
           range: sourceRange,
           code: execution.peek().code,
@@ -121,40 +118,60 @@ export function ModelingFeatureTree({
     },
     [navigate, context, execution, owner.scene, snapshot]
   )
+  const selection = modelingState.context.selectionRanges
+  const activeSource =
+    selectedSource?.code === state.code &&
+    selectedSource.selection === selection &&
+    !selection.graphSelections.length &&
+    !selection.otherSelections.length
+      ? selectedSource.range
+      : undefined
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
     openModeling,
     revealSource,
+    async editFunctionCall(operation) {
+      const edit = await prepareToEditFunctionCall({
+        operation,
+        kclManager: model,
+        owningView: {
+          editor: context.editor,
+          render: context.render,
+          isCurrent: () =>
+            !execution.peek().readOnly &&
+            context.scene.peek() === owner.scene &&
+            owner.actor.getSnapshot().status === 'active',
+        },
+      })
+      if (isErr(edit)) return Promise.reject(edit)
+      openModeling?.()
+      owner.commands.actor.send({
+        type: 'Select command',
+        data: {
+          command: { ...edit.command, machineActor: owner.actor },
+          argDefaultValues: edit.argDefaultValues,
+        },
+      })
+    },
     isOperationSelected: (item) => {
       if (state.readOnly || !('sourceRange' in item)) return false
+      const range = item.sourceRange
       if (cursor !== undefined)
         return (
-          item.sourceRange[2] === ROOT_MODULE_ID &&
-          item.sourceRange[0] <= cursor &&
-          cursor < item.sourceRange[1]
+          range[2] === ROOT_MODULE_ID && range[0] <= cursor && cursor < range[1]
         )
-      const selections = modelingState.context.selectionRanges.graphSelections
-      if (selections.length)
-        return selections.some((selection) => {
-          const ref = resolveToCodeRef(selection, model.artifactGraph)?.codeRef
-          if (!ref) return false
-          const range = featureTreeSelectionRange(ref)
-          return (
-            range[2] === item.sourceRange[2] &&
-            isOverlap(range, item.sourceRange)
-          )
-        })
-      if (modelingState.context.selectionRanges.otherSelections.length)
-        return false
-      return (
-        item.type === 'GroupBegin' &&
-        isFunctionCallOperation(item) &&
-        selectedSource?.code === state.code &&
-        selectedSource.selection === modelingState.context.selectionRanges &&
-        selectedSource.range.every(
-          (value, index) => value === item.sourceRange[index]
+      if (activeSource)
+        return (
+          item.type === 'GroupBegin' &&
+          item.group.type === 'FunctionCall' &&
+          sourceRangesEqual(activeSource, range)
         )
-      )
+      return selection.graphSelections.some((pick) => {
+        const ref = resolveToCodeRef(pick, model.artifactGraph)?.codeRef
+        if (!ref) return false
+        const selected = featureTreeSelectionRange(ref)
+        return selected[2] === range[2] && isOverlap(selected, range)
+      })
     },
   }
   const systemDeps = useMemo(
@@ -173,16 +190,8 @@ export function ModelingFeatureTree({
         owner.commandSource.activate()
         return true
       },
-      owningView: {
-        editor: context.editor,
-        render: context.render,
-        isCurrent: () =>
-          !execution.peek().readOnly &&
-          context.scene.peek() === owner.scene &&
-          owner.actor.getSnapshot().status === 'active',
-      },
     }),
-    [context.editor, context.render, context.scene, execution, model, owner]
+    [context.scene, model, owner]
   )
 
   const element = useRef<HTMLDivElement>(null)

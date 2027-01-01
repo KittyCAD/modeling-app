@@ -1,8 +1,21 @@
+import type { Page } from '@playwright/test'
 import {
   projectHistoryButtons,
   readEditorCode,
 } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
+
+async function setAutoRender(page: Page, enabled: boolean) {
+  await page.evaluate((value) => {
+    const settings = window.app.settings.get()
+    const autoRender = Object.entries(settings.textEditor).find(
+      ([name]) => name === 'automaticallyRender'
+    )?.[1]
+    if (!autoRender) throw new Error('Missing Automatically Render setting')
+    autoRender.user = value
+    window.app.settings.send({ type: 'Set all settings', settings })
+  }, enabled)
+}
 
 test(
   'Renders a function edit with auto-render off, cancels a draft, and undoes the edit',
@@ -48,16 +61,6 @@ pillar = makePost(height, doubled  = false, caption)
     })
     await homePage.openProject('function-edit')
     await scene.settled()
-    const setAutoRender = (enabled: boolean) =>
-      page.evaluate((value) => {
-        const settings = window.app.settings.get()
-        const autoRender = Object.entries(settings.textEditor).find(
-          ([name]) => name === 'automaticallyRender'
-        )?.[1]
-        if (!autoRender) throw new Error('Missing Automatically Render setting')
-        autoRender.user = value
-        window.app.settings.send({ type: 'Set all settings', settings })
-      }, enabled)
     const original = await readEditorCode(page)
     const mainPath = await fs.join(projectDir, 'main.kcl')
     const definitionPath = await fs.join(projectDir, 'post.kcl')
@@ -80,7 +83,7 @@ pillar = makePost(height, doubled  = false, caption)
     expect(await fs.readFile(mainPath, { encoding: 'utf-8' })).toBe(code)
     await expect(undo).toBeDisabled()
 
-    await setAutoRender(false)
+    await setAutoRender(page, false)
     await operation.dblclick()
     await modelingDialog.fillInput('height', '24mm / (1 + 1)')
     await modelingDialog.fillInput('doubled', 'true')
@@ -102,7 +105,7 @@ pillar = makePost(height, doubled  = false, caption)
     await operation.dblclick()
     await expect(modelingDialog.input('height')).toHaveText('24mm / (1 + 1)')
     await expect(modelingDialog.input('caption')).toHaveText('"XY"')
-    await setAutoRender(true)
+    await setAutoRender(page, true)
     await modelingDialog.fillInput('height', '99mm +')
     await expect(modelingDialog.submitButton).toBeDisabled()
     await expect(
@@ -164,17 +167,7 @@ pillar = maybePost(enabled = true)
     })
     await homePage.openProject('function-edit-manual-render')
     await scene.settled()
-    const setAutoRender = (enabled: boolean) =>
-      page.evaluate((value) => {
-        const settings = window.app.settings.get()
-        const autoRender = Object.entries(settings.textEditor).find(
-          ([name]) => name === 'automaticallyRender'
-        )?.[1]
-        if (!autoRender) throw new Error('Missing Automatically Render setting')
-        autoRender.user = value
-        window.app.settings.send({ type: 'Set all settings', settings })
-      }, enabled)
-    await setAutoRender(false)
+    await setAutoRender(page, false)
     const operation = await toolbar.getFeatureTreeOperation('pillar', 0)
     const functionCall = toolbar.featureTreePane.getByRole('button', {
       name: /^pillar Function call/,
@@ -196,6 +189,6 @@ pillar = maybePost(enabled = true)
       page.keyboard.press('ControlOrMeta+Enter')
     )
     await expect(functionCall).toBeVisible()
-    await setAutoRender(true)
+    await setAutoRender(page, true)
   }
 )

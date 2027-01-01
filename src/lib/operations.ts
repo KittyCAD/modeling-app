@@ -58,7 +58,7 @@ import {
   type Expr,
   type OperationsByModule,
   type Program,
-  getOperationsForModule,
+  getRootOperations,
   kclSettings,
   parse,
   resultIsOk,
@@ -128,7 +128,10 @@ interface StdLibCallInfo {
   supportsScale?: boolean
 }
 
-type FunctionCallOperation = Extract<Operation, { type: 'GroupBegin' }> & {
+export type FunctionCallOperation = Extract<
+  Operation,
+  { type: 'GroupBegin' }
+> & {
   group: Extract<Group, { type: 'FunctionCall' }>
 }
 
@@ -165,6 +168,168 @@ export function getFunctionCallNode(
   return result.node
 }
 
+interface FunctionCallEditView {
+  editor: Editor
+  render: () => Promise<void>
+  isCurrent: () => boolean
+}
+
+function callArguments(call: CallExpressionKw) {
+  return call.unlabeled
+    ? [{ arg: call.unlabeled, label: null }, ...call.arguments]
+    : call.arguments
+}
+
+function isBareName(
+  expression: Expr
+): expression is Extract<Expr, { type: 'Name' }> {
+  return (
+    expression.type === 'Name' &&
+    !expression.abs_path &&
+    expression.path.length === 0
+  )
+}
+
+// An expression's AST range can omit grouping parentheses on either side.
+// Keep comments inside the group, but leave trailing argument comments alone.
+function argumentSource(code: string, call: Node<CallExpressionKw>) {
+  const open = code.indexOf('(', toUtf16(call.callee.end, code))
+  const close = code.lastIndexOf(
+    ')',
+    toUtf16(call.block?.commentStart ?? call.end, code) - 1
+  )
+  const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
+
+  return (expression: Expr) => {
+    const comment = comments.findLast((node) => node.end <= expression.start)
+    const start = comment ? toUtf16(comment.end, code) : open + 1
+    let from = toUtf16(expression.start, code)
+    let to = toUtf16(expression.end, code)
+    from -= code.slice(start, from).match(/(?:\(\s*)+$/)?.[0].length ?? 0
+    let cursor = to
+    while (cursor < close) {
+      while (cursor < close && /\s/.test(code[cursor])) cursor++
+      if (code.startsWith('/*', cursor)) {
+        const end = code.indexOf('*/', cursor + 2)
+        if (end < 0 || end >= close) break
+        cursor = end + 2
+      } else if (code.startsWith('//', cursor)) {
+        const end = code.indexOf('\n', cursor + 2)
+        if (end < 0 || end >= close) break
+        cursor = end + 1
+      } else if (code[cursor] === ')') {
+        to = ++cursor
+      } else {
+        break
+      }
+    }
+
+    return { from, to, source: code.slice(from, to) }
+  }
+}
+
+function functionCallFields(
+  code: string,
+  call: Node<CallExpressionKw>,
+  operation: FunctionCallOperation
+) {
+  const { labeledArgs, unlabeledArg, inputIndex } = operation.group
+  const expressions = callArguments(call)
+  const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
+  const isShorthand = (arg: Expr): arg is Extract<Expr, { type: 'Name' }> =>
+    isBareName(arg) &&
+    !explicitLabels.has(arg.name.name) &&
+    Object.hasOwn(labeledArgs, arg.name.name)
+  const inputs = expressions.filter(({ label }) => !label).map(({ arg }) => arg)
+  // Formatted calls can have stale byte offsets. Older executions without a
+  // position may still have one unambiguous input alongside shorthand names.
+  const input =
+    unlabeledArg?.sourceRange[0] !== operation.sourceRange[0]
+      ? unlabeledArg
+      : undefined
+  let inputExpr = inputIndex == null ? undefined : inputs[inputIndex]
+  if (input && isScalarValue(input.value) && !inputExpr) {
+    const candidates = inputs.filter((arg) => !isShorthand(arg))
+    const definite = candidates.filter((arg) => !isBareName(arg))
+    if (candidates.length === 1) inputExpr = candidates[0]
+    else if (definite.length === 1) inputExpr = definite[0]
+    else
+      return new Error(
+        'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
+      )
+  }
+  const sourceFor = argumentSource(code, call)
+  const fields = []
+  const seen = new Set<string>()
+  for (const { arg, label } of expressions) {
+    const name = label?.name ?? (isShorthand(arg) ? arg.name.name : null)
+    if (name === null && arg !== inputExpr) continue
+    const runtime =
+      name === null
+        ? input
+        : Object.hasOwn(labeledArgs, name)
+          ? labeledArgs[name]
+          : undefined
+    if (!runtime || !isScalarValue(runtime.value)) continue
+    if (name !== null) {
+      if (seen.has(name))
+        return new Error(
+          `This call supplies ${name} more than once. Fix it in the code editor.`
+        )
+      seen.add(name)
+    }
+    const prefix = name !== null && !label ? `${name} = ` : ''
+    fields.push({
+      key: `argument${fields.length}`,
+      name,
+      prefix,
+      ...sourceFor(arg),
+    })
+  }
+  if (!fields.length)
+    return new Error(
+      'This call has no editable number, boolean, or string arguments.'
+    )
+
+  // A bare name can silently turn into shorthand in a pipe. Optional
+  // shorthand can also be absent from runtime arguments when it is None.
+  const piped = operation.nodePath.steps.some(
+    (step) => step.type === 'PipeBodyItem' && step.index > 0
+  )
+  const ambiguousInput = (value: Expr) =>
+    isBareName(value) &&
+    (piped ||
+      inputs.some(
+        (arg) =>
+          arg !== inputExpr &&
+          isBareName(arg) &&
+          arg.name.name === value.name.name
+      ))
+  // Replace from right to left so earlier source offsets stay valid.
+  const reversed = fields.toReversed()
+  const draftFor = (values: Record<string, unknown>) => {
+    let draft = code
+    for (const field of reversed) {
+      const value = values[field.key]
+      if (!isKclCommandValue(value))
+        return new Error(`Enter ${field.name ?? 'the unlabeled input'}.`)
+      if (value.valueText === field.source) continue
+      if (field.name === null && ambiguousInput(value.valueAst)) {
+        return new Error(
+          'This name could be a shorthand argument. Edit the input in the code editor.'
+        )
+      }
+      draft =
+        draft.slice(0, field.from) +
+        field.prefix +
+        value.valueText +
+        draft.slice(field.to)
+    }
+    return draft
+  }
+  return { fields, draftFor }
+}
+
 export async function prepareToEditFunctionCall({
   operation,
   kclManager,
@@ -172,11 +337,7 @@ export async function prepareToEditFunctionCall({
 }: {
   operation: FunctionCallOperation
   kclManager: KclManager
-  owningView?: {
-    editor: Editor
-    render: () => Promise<void>
-    isCurrent: () => boolean
-  }
+  owningView: FunctionCallEditView
 }): Promise<
   { command: Command; argDefaultValues: Record<string, unknown> } | Error
 > {
@@ -188,7 +349,7 @@ export async function prepareToEditFunctionCall({
     isIdle() &&
     kclManager.code === code &&
     kclManager.path === path &&
-    (owningView?.isCurrent() ?? true)
+    owningView.isCurrent()
   const staleError = () =>
     new Error(
       'The code changed. Close this dialog and reopen the function to edit it.'
@@ -201,10 +362,7 @@ export async function prepareToEditFunctionCall({
       'Open the file containing this function call to edit its arguments.'
     )
   }
-  const operations = getOperationsForModule(
-    kclManager.lastSuccessfulOperations,
-    ROOT_MODULE_ID
-  )
+  const operations = getRootOperations(kclManager.lastSuccessfulOperations)
   if (!isCurrent() || !operations.includes(operation)) {
     return new Error('Render your changes before editing this function call.')
   }
@@ -216,7 +374,6 @@ export async function prepareToEditFunctionCall({
       (other) =>
         other !== operation &&
         isFunctionCallOperation(other) &&
-        other.sourceRange[2] === operation.sourceRange[2] &&
         isEqual(other.nodePath, operation.nodePath)
     )
   ) {
@@ -241,117 +398,12 @@ export async function prepareToEditFunctionCall({
   const settings = kclSettings(parsed.program, wasmInstance)
   if (isErr(settings)) return settings
 
-  const args: {
-    key: string
-    name: string | null
-    from: number
-    to: number
-    prefix: string
-    source: string
-  }[] = []
+  const editable = functionCallFields(code, call, operation)
+  if (isErr(editable)) return editable
+  const { fields, draftFor } = editable
   const commandArgs: NonNullable<Command['args']> = {}
-  const argDefaultValues: Record<string, unknown> = {}
-  const { labeledArgs, unlabeledArg } = operation.group
-  const callArguments = (node: CallExpressionKw) =>
-    node.unlabeled
-      ? [{ arg: node.unlabeled, label: null }, ...node.arguments]
-      : node.arguments
-  const expressions = callArguments(call)
-  const explicitLabels = new Set(call.arguments.map(({ label }) => label?.name))
-  const isBareName = (
-    expression: Expr
-  ): expression is Extract<Expr, { type: 'Name' }> =>
-    expression.type === 'Name' &&
-    !expression.abs_path &&
-    expression.path.length === 0
-  const isShorthand = (
-    expression: Expr
-  ): expression is Extract<Expr, { type: 'Name' }> =>
-    isBareName(expression) &&
-    !explicitLabels.has(expression.name.name) &&
-    Object.hasOwn(labeledArgs, expression.name.name)
-  const implicitInput =
-    unlabeledArg?.sourceRange[0] === operation.sourceRange[0]
-  const explicitInputs = expressions.filter(({ label }) => !label)
-  const inputCandidates = explicitInputs
-    .map(({ arg }, index) => ({ arg, index }))
-    .filter(({ arg }) => !isShorthand(arg))
-  const definiteInputs = inputCandidates.filter(({ arg }) => !isBareName(arg))
-  // Cached argument ranges may point at a different argument after formatting.
-  // Without an explicit position, prefer one definite input over a name that
-  // may have supplied an optional shorthand value omitted from runtime args.
-  const inputIndex =
-    operation.group.inputIndex ??
-    (inputCandidates.length === 1
-      ? inputCandidates[0].index
-      : definiteInputs.length === 1
-        ? definiteInputs[0].index
-        : -1)
-  if (
-    unlabeledArg &&
-    isScalarValue(unlabeledArg.value) &&
-    !implicitInput &&
-    inputIndex < 0
-  ) {
-    return new Error(
-      'Cannot identify the unlabeled input from this execution. Edit the call in the code editor.'
-    )
-  }
-  const open = code.indexOf('(', toUtf16(call.callee.end, code))
-  const close = code.lastIndexOf(
-    ')',
-    toUtf16(call.block?.commentStart ?? call.end, code) - 1
-  )
-  const comments = Object.values(call.nonCodeMeta?.nonCodeNodes ?? {}).flat()
-  let unlabeledIndex = 0
-  for (const { arg: expression, label } of expressions) {
-    // A block or several expressions can supply the input. Resolve shorthand
-    // first, then use the interpreter's position for a single explicit input.
-    const position = label ? undefined : unlabeledIndex++
-    let name: string | null
-    if (label) {
-      name = label.name
-    } else if (isShorthand(expression)) {
-      name = expression.name.name
-    } else if (position === inputIndex && unlabeledArg && !implicitInput) {
-      name = null
-    } else {
-      continue
-    }
-    const runtime =
-      name === null
-        ? unlabeledArg
-        : Object.hasOwn(labeledArgs, name)
-          ? labeledArgs[name]
-          : undefined
-    if (!runtime || !isScalarValue(runtime.value)) continue
-    const key = `argument${args.length}`
-    // AST ranges can omit grouping parentheses on either side of an argument.
-    const comment = comments.findLast((node) => node.end <= expression.start)
-    const start = comment ? toUtf16(comment.end, code) : open + 1
-    let from = toUtf16(expression.start, code)
-    let to = toUtf16(expression.end, code)
-    from -= code.slice(start, from).match(/(?:\(\s*)+$/)?.[0].length ?? 0
-    let cursor = to
-    while (cursor < close) {
-      while (cursor < close && /\s/.test(code[cursor])) cursor++
-      if (code.startsWith('/*', cursor)) {
-        const end = code.indexOf('*/', cursor + 2)
-        if (end < 0 || end >= close) break
-        cursor = end + 2
-      } else if (code.startsWith('//', cursor)) {
-        const end = code.indexOf('\n', cursor + 2)
-        if (end < 0 || end >= close) break
-        cursor = end + 1
-      } else if (code[cursor] === ')') {
-        to = ++cursor
-      } else {
-        break
-      }
-    }
-    const source = code.slice(from, to)
-    const prefix = name !== null && !label ? `${name} = ` : ''
-    args.push({ key, name, from, to, prefix, source })
+  const argDefaultValues: Record<string, string> = {}
+  for (const { key, name, source } of fields) {
     commandArgs[key] = {
       inputType: 'kcl',
       displayName: name ?? 'Unlabeled input',
@@ -366,58 +418,7 @@ export async function prepareToEditFunctionCall({
     }
     argDefaultValues[key] = source
   }
-  const seenNames = new Set<string>()
-  for (const { name } of args) {
-    if (name === null) continue
-    if (seenNames.has(name)) {
-      return new Error(
-        `This call supplies ${name} more than once. Fix it in the code editor.`
-      )
-    }
-    seenNames.add(name)
-  }
-  if (!args.length) {
-    return new Error(
-      'This call has no editable number, boolean, or string arguments.'
-    )
-  }
 
-  // Optional shorthand can be absent from labeledArgs when it evaluates to None.
-  const duplicatesShorthand = (name: string) =>
-    explicitInputs.some(
-      ({ arg }, index) =>
-        index !== inputIndex && isBareName(arg) && arg.name.name === name
-    )
-  const draftFor = (values: Record<string, unknown>) => {
-    let draft = code
-    for (const arg of args.toReversed()) {
-      const value = values[arg.key]
-      if (!isKclCommandValue(value)) {
-        return new Error(`Enter ${arg.name ?? 'the unlabeled input'}.`)
-      }
-      if (value.valueText === arg.source) continue
-      // In a pipe, KCL can interpret a bare name as a keyword and silently
-      // substitute the piped value for the input being edited.
-      if (
-        arg.name === null &&
-        isBareName(value.valueAst) &&
-        (duplicatesShorthand(value.valueAst.name.name) ||
-          operation.nodePath.steps.some(
-            (step) => step.type === 'PipeBodyItem' && step.index > 0
-          ))
-      ) {
-        return new Error(
-          'This name could be a shorthand argument. Edit the input in the code editor.'
-        )
-      }
-      draft =
-        draft.slice(0, arg.from) +
-        arg.prefix +
-        value.valueText +
-        draft.slice(arg.to)
-    }
-    return draft
-  }
   let validatedCode: string | undefined
   const command: Command = {
     name: 'Edit Function Call',
@@ -451,7 +452,7 @@ export async function prepareToEditFunctionCall({
       if (
         !draftCall ||
         parsedDraft.program.body.length !== parsed.program.body.length ||
-        callArguments(draftCall).length !== expressions.length
+        callArguments(draftCall).length !== callArguments(call).length
       ) {
         return new Error('Enter one expression per argument.')
       }
@@ -465,9 +466,6 @@ export async function prepareToEditFunctionCall({
         )
       }
       if (validatedCode === code) return
-      if (!owningView) {
-        return new Error('Function call editing is unavailable in this view.')
-      }
       const { editor, render } = owningView
       if (
         editor.signal.aborted ||
