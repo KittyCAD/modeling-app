@@ -1598,6 +1598,23 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
+        // Use the token before the cursor so a comma just before a comment still triggers help.
+        let Position { line, character } = params.text_document_position_params.position;
+        if let Some(tokens) = self.token_map.get(&filename)
+            && let Some(text) = current_code.lines().nth(line as usize).map(RopeSlice::from)
+            && let Ok(column) = text.try_utf16_cu_to_char(character as usize)
+        {
+            let byte = position_to_char_index(Position::new(line, 0), current_code) + text.char_to_byte(column);
+            let tokens = tokens.as_slice();
+            let prefix = tokens
+                .get(tokens.partition_point(|token| token.end < byte))
+                .and_then(|token| current_code.get(token.start..byte))
+                .unwrap_or_default();
+            if prefix.starts_with("//") || (prefix.starts_with("/*") && !prefix.ends_with("*/")) {
+                return Ok(None);
+            }
+        }
+
         let pos = position_to_char_index(params.text_document_position_params.position, current_code);
 
         let ast = self.ast_map.get(&filename);

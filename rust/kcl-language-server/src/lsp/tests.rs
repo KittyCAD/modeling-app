@@ -1392,6 +1392,51 @@ startSketchOn()"#
     }
 }
 
+#[tokio::test]
+async fn signature_help_skips_comments() {
+    use tower_lsp::lsp_types::*;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    for (i, (marked, trigger, expected)) in [
+        ("// abs(|", None, false),
+        ("x = 3 // abs(|", Some("("), false),
+        ("// pow(1,|", None, false),
+        ("/* pow(1,| */", Some(","), false),
+        ("// 🚆 pow(1,|  ", Some(","), false),
+        ("x = abs(\n// abs(|", None, false),
+        ("/* abs(|", None, false),
+        ("pow(1,|// comment\n exp = 2)", Some(","), true),
+        ("// abs(\nabs(|", None, true),
+        ("/* abs( */ abs(|", Some("("), true),
+        ("/* abs( */\nabs(|23)", None, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (before, after) = marked.split_once('|').unwrap();
+        let line = before.matches('\n').count() as u32 + 1;
+        let column = before.rsplit('\n').next().unwrap().encode_utf16().count() as u32;
+        let change = did_change_params(&format!("@settings(kclVersion = 3.0)\n{before}{after}"), i as i32 + 1);
+        let document = TextDocumentIdentifier::new(change.text_document.uri.clone());
+        server.did_change(change).await;
+
+        let help = server
+            .signature_help(SignatureHelpParams {
+                text_document_position_params: TextDocumentPositionParams::new(document, Position::new(line, column)),
+                context: trigger.map(|ch| SignatureHelpContext {
+                    trigger_kind: SignatureHelpTriggerKind::TRIGGER_CHARACTER,
+                    trigger_character: Some(ch.to_owned()),
+                    is_retrigger: false,
+                    active_signature_help: None,
+                }),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(help.is_some(), expected, "{marked}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_signature_help() {
     let server = kcl_lsp_server(false).await.unwrap();
