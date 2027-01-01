@@ -2,7 +2,7 @@ import { holdEditorWrites } from '@e2e/playwright/lib/editorTestUtils'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { isArray } from '@src/lib/utils'
 
 /**
@@ -2596,7 +2596,7 @@ detail = sketch(on = endPlane) {
   test(
     'keeps an existing empty sketch when leaving edit mode',
     { tag: '@browsers' },
-    async ({ homePage, scene, editor, toolbar }) => {
+    async ({ page, homePage, scene, editor, toolbar }) => {
       const code = `@settings(kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
@@ -2623,7 +2623,37 @@ sketch001 = sketch(on = XY) {
           })
         )
         .toEqual({ editor: code, executed: code })
-      await toolbar.editSketch()
+
+      let apiReconnect = false
+      const recordReconnect = (request: Request) => {
+        if (!request.url().endsWith('/user/client-errors')) return
+        try {
+          if (request.frame() !== page.mainFrame()) return
+          const { code, stack } = request.postDataJSON()
+          if (code !== 'engine_teardown') return
+          const { initiatedBy, reconnectRequested } = JSON.parse(stack)
+          if (initiatedBy === 'api' && reconnectRequested === true) {
+            apiReconnect = true
+          }
+        } catch {
+          // Missing or malformed reports must not change the test result.
+        }
+      }
+      page.on('request', recordReconnect)
+      try {
+        await toolbar.editSketch()
+      } catch (error) {
+        if (apiReconnect) {
+          test.info().annotations.push({
+            type: 'engine-api-reconnect',
+            description:
+              'The API requested an Engine reconnect during sketch entry.',
+          })
+        }
+        throw error
+      } finally {
+        page.off('request', recordReconnect)
+      }
       await toolbar.exitSketch()
       await editor.expectEditor.toContain('sketch001 = sketch(on = XY)')
     }
