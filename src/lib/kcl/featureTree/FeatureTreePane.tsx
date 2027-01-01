@@ -1229,7 +1229,7 @@ export const OperationItem = ({
           : []),
         ...(item.type === 'StdLibCall' ||
         item.type === 'VariableDeclaration' ||
-        localCall ||
+        (localCall && rowHost.editFunctionCall) ||
         (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
           ? [
               <ContextMenuItem
@@ -1349,6 +1349,7 @@ export const OperationItem = ({
       isStaleReference,
       viewOperationSource,
       localCall,
+      rowHost.editFunctionCall,
       cannotRemoveCall,
       sourceOnlyCall,
       enterEditFlow,

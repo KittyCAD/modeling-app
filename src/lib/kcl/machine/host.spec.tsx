@@ -565,6 +565,18 @@ it('switches drafts and reveals the right call even when both cached ranges poin
   )
 })
 
+it('does not open an invisible function command in a preview without tools', async () => {
+  const { view, owner, mount } = await openFunctionTree(posts)
+  view.preview.value = true
+  await mount()
+  const row = await functionRow(/pillar Function call/)
+  await act(async () => fireEvent.doubleClick(row))
+  expect(owner.commands.actor.getSnapshot().matches('Closed')).toBe(true)
+  fireEvent.contextMenu(row)
+  await screen.findByTestId('context-menu-delete')
+  expect(screen.queryByRole('button', { name: /^Edit\b/ })).toBeNull()
+})
+
 it('closes the old edit when the next call has no written arguments', async () => {
   const { mount, view } = await openFunctionTree(
     posts

@@ -143,54 +143,58 @@ export function ModelingFeatureTree({
     !selection.otherSelections.length
       ? selectedSource.range
       : undefined
+  const canEditCall = () =>
+    !owner.preview.value || !!context.previewTools?.value
+  const editFunctionCall: NonNullable<
+    FeatureTreeRowHost['editFunctionCall']
+  > = async (operation) => {
+    const commands = owner.commands.actor
+    const snapshot = commands.getSnapshot()
+    const current = snapshot.context.selectedCommand
+    // An unsupported second call must not leave Submit editing the first.
+    if (
+      current?.name === 'Edit Function Call' &&
+      current.machineActor === owner.actor &&
+      !snapshot.matches('Checking Arguments for Dialog')
+    ) {
+      commands.send({ type: 'Close' })
+    }
+    if (!commands.getSnapshot().matches('Closed')) {
+      return Promise.reject(
+        new Error('Finish the current command before editing a function call.')
+      )
+    }
+    const edit = await prepareToEditFunctionCall({
+      operation,
+      kclManager: model,
+      owningView: {
+        editor: context.editor,
+        render: context.render,
+        isCurrent: () =>
+          canEditCall() &&
+          !execution.peek().readOnly &&
+          context.scene.peek() === owner.scene &&
+          owner.actor.getSnapshot().status === 'active',
+      },
+    })
+    if (isErr(edit)) return Promise.reject(edit)
+    if (!commands.getSnapshot().matches('Closed')) return
+    openModeling?.()
+    commands.send({ type: 'Open' })
+    commands.send({
+      type: 'Select command',
+      data: {
+        command: { ...edit.command, machineActor: owner.actor },
+        argDefaultValues: edit.argDefaultValues,
+      },
+    })
+  }
   const rowHost: FeatureTreeRowHost = {
     fileOperations,
     openModeling,
     revealSource,
     clearSelection,
-    async editFunctionCall(operation) {
-      const commands = owner.commands.actor
-      const snapshot = commands.getSnapshot()
-      const current = snapshot.context.selectedCommand
-      // An unsupported second call must not leave Submit editing the first.
-      if (
-        current?.name === 'Edit Function Call' &&
-        current.machineActor === owner.actor &&
-        !snapshot.matches('Checking Arguments for Dialog')
-      ) {
-        commands.send({ type: 'Close' })
-      }
-      if (!commands.getSnapshot().matches('Closed')) {
-        return Promise.reject(
-          new Error(
-            'Finish the current command before editing a function call.'
-          )
-        )
-      }
-      const edit = await prepareToEditFunctionCall({
-        operation,
-        kclManager: model,
-        owningView: {
-          editor: context.editor,
-          render: context.render,
-          isCurrent: () =>
-            !execution.peek().readOnly &&
-            context.scene.peek() === owner.scene &&
-            owner.actor.getSnapshot().status === 'active',
-        },
-      })
-      if (isErr(edit)) return Promise.reject(edit)
-      if (!commands.getSnapshot().matches('Closed')) return
-      openModeling?.()
-      commands.send({ type: 'Open' })
-      commands.send({
-        type: 'Select command',
-        data: {
-          command: { ...edit.command, machineActor: owner.actor },
-          argDefaultValues: edit.argDefaultValues,
-        },
-      })
-    },
+    editFunctionCall: canEditCall() ? editFunctionCall : undefined,
     isOperationSelected: (item, sourceOnly) => {
       if (state.readOnly || !('sourceRange' in item)) return false
       const range = item.sourceRange
