@@ -47,6 +47,11 @@ fn validate_rotation_angle(angle: &Option<TyF64>, argument_name: &str, args: &Ar
     Ok(())
 }
 
+/// Shared with Studio's Scale inputs so they can flag an individual factor.
+pub fn scale_factor_error(value: f64) -> Option<String> {
+    (value == 0.0).then(|| "Cannot scale by 0".to_string())
+}
+
 /// Scale a solid, a sketch, or a helix.
 pub async fn scale(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
     let objects = args.get_unlabeled_kw_arg(
@@ -65,10 +70,10 @@ pub async fn scale(exec_state: &mut ExecState, args: Args) -> Result<KclValue, K
     let factor: Option<TyF64> = args.get_kw_arg_opt("factor", &RuntimeType::count(), exec_state)?;
     for scale_dim in [&scale_x, &scale_y, &scale_z, &factor] {
         if let Some(num) = scale_dim
-            && num.n == 0.0
+            && let Some(message) = scale_factor_error(num.n)
         {
             return Err(KclError::new_semantic(KclErrorDetails::new(
-                "Cannot scale by 0".to_string(),
+                message,
                 vec![args.source_range],
             )));
         }

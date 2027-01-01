@@ -453,6 +453,27 @@ it.each([
   }
 )
 
+describe('Pattern instance summaries', () => {
+  it('shows the exact count used for validation', () => {
+    for (const name of ['Pattern Linear 3D', 'Pattern Circular 3D'] as const) {
+      const config = modelingMachineCommandConfig[name]
+      if (!config || isArray(config)) throw new Error(name)
+      const summary = (valueText: string, valueCalculated: string) =>
+        config.args?.instances?.valueSummary?.({
+          valueText,
+          valueCalculated,
+        } as KclCommandValue)
+      expect(summary('3.00001', '3.00001')).toBe('3.00001')
+      expect(summary('0.3 / 0.1', '2.9999999999999996')).toBe(
+        '2.9999999999999996'
+      )
+      expect(summary('3 / 1', '3')).toBe('3')
+      expect(summary('6mm / 2mm', '3_')).toBe('3_')
+      expect(summary('unknown', 'NAN')).toBe("Can't calculate")
+    }
+  })
+})
+
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
     const commandConfig = modelingMachineCommandConfig.Extrude

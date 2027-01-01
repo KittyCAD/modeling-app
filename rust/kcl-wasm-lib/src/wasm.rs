@@ -81,6 +81,11 @@ pub fn recast_wasm(json_str: &str) -> Result<JsValue, JsError> {
 }
 
 #[wasm_bindgen]
+pub fn scale_factor_error(value: f64) -> Option<String> {
+    kcl_lib::std::transform::scale_factor_error(value)
+}
+
+#[wasm_bindgen]
 pub fn format_number_literal(value: f64, suffix_json: &str, decimals: Option<usize>) -> Result<String, JsError> {
     console_error_panic_hook::set_once();
 

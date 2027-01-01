@@ -96,12 +96,12 @@ export function CommandKclInput({
   labelAction,
   description,
   placeholder: placeholderText,
-  zeroMessage,
   isRequired = true,
   inline = true,
   value,
   nodeToEdit,
   variableName,
+  isVariableNameTaken,
   selectionRanges,
   submittedValue,
   autoFocus,
@@ -119,12 +119,12 @@ export function CommandKclInput({
   labelAction?: ReactNode
   description?: ReactNode
   placeholder?: string
-  zeroMessage?: string
   isRequired?: boolean
   inline?: boolean
   value: string
   nodeToEdit?: unknown
   variableName?: string
+  isVariableNameTaken?: (name: string) => boolean
   selectionRanges: Selections
   submittedValue?: unknown
   autoFocus?: boolean
@@ -218,11 +218,12 @@ export function CommandKclInput({
 
   const {
     calcResult,
+    numberValue,
     newVariableInsertIndex,
     valueNode,
     newVariableName,
     setNewVariableName,
-    isNewVariableNameUnique,
+    isNewVariableNameUnique: uniqueInFile,
     prevVariables,
     isExecuting,
   } = useCalculateKclExpression({
@@ -417,17 +418,19 @@ export function CommandKclInput({
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
-  const zeroError =
-    !isEmpty && !isExecuting && (calcResult === '0' || calcResult === '0_')
-      ? zeroMessage
-      : undefined
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
       valueNode !== null &&
-      !zeroError &&
       (calcResult !== 'NAN' || canUseUncalculatedValue) &&
-      (!createNewVariable || isNewVariableNameUnique))
+      (!createNewVariable || uniqueInFile))
+  const isNewVariableNameUnique =
+    uniqueInFile &&
+    (isEmpty || !createNewVariable || !isVariableNameTaken?.(newVariableName))
+  const numberError =
+    numberValue === undefined
+      ? undefined
+      : arg.validateNumber?.(numberValue, wasmInstance)
   const validationMessage =
     isEmpty && isRequired
       ? 'Enter a value.'
@@ -440,7 +443,7 @@ export function CommandKclInput({
           ? "Can't calculate"
           : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
-            : undefined
+            : numberError
   const resolvedKclValue = useMemo<KclCommandValue | undefined>(() => {
     if (isEmpty || !canSubmitKclValue || valueNode === null) {
       return undefined
@@ -492,9 +495,9 @@ export function CommandKclInput({
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
-      canSubmit: canSubmitKclValue,
+      canSubmit: canSubmitKclValue && (isEmpty || !validationMessage),
       isChecking: !isEmpty && isExecuting,
-      message: zeroError ?? validationMessage,
+      message: validationMessage,
     }
     const nextValidationStateKey = JSON.stringify(nextValidationState)
     if (lastValidationStateRef.current === nextValidationStateKey) {
@@ -503,7 +506,7 @@ export function CommandKclInput({
 
     lastValidationStateRef.current = nextValidationStateKey
     onValidationChangeRef.current(nextValidationState)
-  }, [canSubmitKclValue, isEmpty, isExecuting, validationMessage, zeroError])
+  }, [canSubmitKclValue, isEmpty, isExecuting, validationMessage])
 
   const FieldContainer = labelAction ? 'div' : 'label'
   const fieldLabel = (
@@ -544,15 +547,15 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
-        {zeroError && (
+        {numberError && (
           <span
-            className="text-xs text-destroy-80 dark:text-destroy-40"
             role="alert"
+            className="text-xs text-destroy-80 dark:text-destroy-40"
           >
-            {zeroError}
+            {numberError}
           </span>
         )}
-        {!zeroError && (inline || !isEmpty) && (
+        {!numberError && (inline || !isEmpty) && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >

@@ -62,6 +62,7 @@ import { isEnginePrimitiveSelection, isSelections } from '@src/lib/selections'
 import { baseUnitLabels, baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { STEP_SCHEMA_LABELS, StepSchema } from '@src/lib/stepSchema'
 import { hasProperty } from '@src/lib/utils'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -84,15 +85,6 @@ type StorageUnion = ExtractStorageTypes<OutputFormat>
 function supportsExportOrientationAndScale(exportType: unknown): boolean {
   return exportType !== 'gltf' && exportType !== 'sldprt'
 }
-
-export const EXTRUSION_RESULTS = [
-  'new',
-  'add',
-  'subtract',
-  'intersect',
-] as const
-
-export const COMMAND_APPEARANCE_COLOR_DEFAULT = 'default'
 
 const FRAME_PLANE_OPTIONS = Object.freeze([
   Object.freeze({ name: 'XY Plane', value: KCL_PLANE_XY, isCurrent: true }),
@@ -314,6 +306,20 @@ const isKclValueSummary = (
       'valueText' in value &&
       'valueCalculated' in value
   )
+
+// Rounding can hide fractional instance counts or make a small scale factor look like zero.
+const summarizeUnroundedNumber = (value: unknown) => {
+  if (!isKclValueSummary(value)) return ''
+  if (value.valueCalculated === 'NAN') return "Can't calculate"
+  return value.valueCalculated
+}
+
+const scaleAxis = {
+  defaultValue: KCL_DEFAULT_SCALE,
+  validateNumber: (value: number, wasm: ModuleType) =>
+    wasm.scale_factor_error(value),
+  valueSummary: summarizeUnroundedNumber,
+}
 
 const summarizeDatumKclValue = (value: unknown) =>
   isKclValueSummary(value)
@@ -1265,7 +1271,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         axis: {
           inputType: 'options',
-          options: [
+          options: (context) => [
+            ...(isEditingNode(context)
+              ? [{ name: 'Keep current axis', value: 'Existing' }]
+              : []),
             { name: 'X Axis', value: 'X' },
             { name: 'Y Axis', value: 'Y' },
             { name: 'Z Axis', value: 'Z' },
@@ -1639,16 +1648,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           multiple: true,
           hidden: isEditingNodeSelection,
         },
-        x: {
-          defaultValue: KCL_DEFAULT_SCALE,
-        },
-        y: {
-          defaultValue: KCL_DEFAULT_SCALE,
-        },
-        z: {
-          defaultValue: KCL_DEFAULT_SCALE,
-        },
+        x: scaleAxis,
+        y: scaleAxis,
+        z: scaleAxis,
         factor: {
+          ...scaleAxis,
           defaultValue: KCL_DEFAULT_SCALE_FACTOR,
           prepopulate: true,
         },
@@ -1753,6 +1757,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         },
         instances: {
           defaultValue: KCL_DEFAULT_INSTANCES,
+          valueSummary: summarizeUnroundedNumber,
         },
         axis: {
           inputType: 'options',
@@ -1790,6 +1795,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           instances: {
             defaultValue: KCL_DEFAULT_INSTANCES,
+            valueSummary: summarizeUnroundedNumber,
           },
           distance: {
             defaultValue: KCL_DEFAULT_LENGTH,
@@ -2358,10 +2364,3 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
-
-/** Both machine hosts apply the same machine-API visibility policy. */
-export function modelingCommandsForMachineApi(enabled: boolean) {
-  if (enabled) return modelingMachineCommandConfig
-  const { Make: _make, ...commands } = modelingMachineCommandConfig
-  return commands
-}

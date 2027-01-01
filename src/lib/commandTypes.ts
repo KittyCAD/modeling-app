@@ -157,6 +157,8 @@ export type Command<
   icon?: Icon
   hide?: TARGET[number]
   hideFromSearch?: boolean
+  /** Hide this fallback command ID when this command is visible and enabled. */
+  replacesInSearch?: string
   /** App contexts where the command palette and keymap may expose this command. */
   scopes: CommandScopes
   disabled?: boolean
@@ -268,6 +270,7 @@ export type CommandArgumentConfig<
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean
+      validateNumber?: (value: number, wasm: ModuleType) => string | undefined
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'
@@ -466,6 +469,7 @@ export type CommandArgument<
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean
+      validateNumber?: (value: number, wasm: ModuleType) => string | undefined
       inputToKclValue?: (value: string) => string
       kclValueToInput?: (value: string) => string
       createVariable?: 'byDefault' | 'force' | 'disallow'

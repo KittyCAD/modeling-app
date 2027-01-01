@@ -1,5 +1,6 @@
 import { viteEnv } from '@src/env'
 import { isDesktop } from '@src/lib/isDesktop'
+import { withSiteBaseURL } from '@src/lib/withBaseURL'
 
 const hasWindow = typeof window !== 'undefined'
 const FALLBACK_APP_VERSION = '0.0.0'
@@ -59,7 +60,11 @@ export const IS_STAGING_OR_DEBUG =
     ? APP_VERSION === FALLBACK_APP_VERSION
     : viteEnv().VERCEL_ENV !== 'production')
 
-export const APP_DOWNLOAD_PATH = `design-studio/download${IS_STAGING_OR_DEBUG ? '/staging' : ''}`
+export function desktopDownloadUrl() {
+  return withSiteBaseURL(
+    `/design-studio/download${IS_STAGING_OR_DEBUG ? '/staging' : ''}`
+  )
+}
 
 export function getRefFromVersion(version: string | undefined) {
   if (!version) {

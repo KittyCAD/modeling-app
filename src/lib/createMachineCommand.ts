@@ -16,7 +16,7 @@ import type {
   StateMachineCommandSetSchema,
 } from '@src/lib/commandTypes'
 import { isDesktop } from '@src/lib/isDesktop'
-import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
+import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 interface CreateMachineCommandProps<
   T extends AnyStateMachine,
@@ -248,6 +248,7 @@ export function buildCommandArgument<
       allowArrays: arg.allowArrays,
       allowStringArrays: arg.allowStringArrays,
       allowUncalculated: arg.allowUncalculated,
+      validateNumber: arg.validateNumber,
       inputToKclValue: arg.inputToKclValue,
       kclValueToInput: arg.kclValueToInput,
       createVariable: arg.createVariable,
