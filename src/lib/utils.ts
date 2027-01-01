@@ -454,7 +454,7 @@ export function hasDigitsLeftOfDecimal(text: string): boolean | undefined {
   if (wholeFractionSplit.length === 2) {
     const wholeNumber = wholeFractionSplit[0]
 
-    if (wholeNumber.length === 0) {
+    if (wholeNumber.length === 0 || wholeNumber === '-') {
       return false
     } else {
       return true

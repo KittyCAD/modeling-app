@@ -1264,15 +1264,19 @@ describe('testing onDragNumberCalculation', () => {
         expect(actual).toBe(expected)
       })
 
-      test('works with .0', () => {
+      test('keeps omitting the leading zero on repeated drags from .0', () => {
         const match = simulateOnMouseDragMatch('.0')
-        const matchedText = match ? match[0] : ''
-        const actual = onDragNumberCalculation(
-          matchedText,
+        const first = onDragNumberCalculation(
+          match?.[0] ?? '',
           negativeTensDecimalEvent
         )
-        const expected = '-.1'
-        expect(actual).toBe(expected)
+        expect(first).toBe('-.1')
+
+        const second = onDragNumberCalculation(
+          first ?? '',
+          negativeTensDecimalEvent
+        )
+        expect(second).toBe('-.2')
       })
 
       test('works with .01', () => {
