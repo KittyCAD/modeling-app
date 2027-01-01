@@ -6,6 +6,7 @@ import type { WebSocketRequest, WebSocketResponse } from '@kittycad/lib'
 import { decode, encode } from '@msgpack/msgpack'
 import type { Page, TestInfo } from '@playwright/test'
 import { binaryToUuid, isArray } from '@src/lib/utils'
+import { decompress } from 'fzstd'
 
 type Frame = { from: 'client' | 'engine'; wire: string; binary?: true }
 type Session = Frame[]
@@ -13,9 +14,15 @@ const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 const endpoint = '**/ws/modeling/commands**'
 
 function unpack(frame: Frame): unknown {
-  return frame.binary
-    ? decode(Buffer.from(frame.wire, 'base64'))
-    : JSON.parse(frame.wire)
+  if (!frame.binary) {
+    return JSON.parse(frame.wire)
+  }
+  const data = Buffer.from(frame.wire, 'base64')
+  const compressed =
+    frame.from === 'engine' &&
+    data.length >= 4 &&
+    data.readUInt32LE(0) === 0xfd2fb528
+  return decode(compressed ? decompress(data) : data)
 }
 
 function pack(from: Frame['from'], data: string | Buffer): Frame {
