@@ -297,6 +297,14 @@ export const modelingMachine = setup({
   },
   // end guards
   actions: {
+    'close owned command': ({ context, self }) => {
+      if (
+        context.commandBarActor.getSnapshot().context.selectedCommand
+          ?.machineActor === self
+      ) {
+        context.commandBarActor.send({ type: 'Close' })
+      }
+    },
     'toast legacy sketch editing removed': () => {
       toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5_000 })
     },
@@ -924,6 +932,7 @@ export const modelingMachine = setup({
 
     'Sketch no face': {
       entry: [
+        'close owned command',
         'show planes sketch no face',
         'set selection filter to faces only',
       ],
@@ -1262,6 +1271,7 @@ export const modelingMachine = setup({
     },
 
     'animating to existing sketch solve': {
+      entry: 'close owned command',
       invoke: {
         src: 'animate-to-existing-sketch-solve',
         input: ({ event, context }) => {

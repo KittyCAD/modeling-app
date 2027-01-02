@@ -505,6 +505,15 @@ export const kclEditorsExtension = factory({
       onDispose(views.dispose)
       onDispose(namedViews.attach(instance, { views, behavior }))
       onDispose(debug.attach(instance, behavior))
+      if (opening) {
+        onDispose(
+          effect(() => {
+            const projects = projectsInput.projectSessionService.current.value
+            if (projects?.currentSession.value === opening)
+              return () => behavior.closeDialog()
+          })
+        )
+      }
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (
