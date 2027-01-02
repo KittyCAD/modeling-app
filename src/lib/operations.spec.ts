@@ -668,14 +668,18 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
 
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
-    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 profile = sketch(on = XY) {
   circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
 body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
-copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
-    const { operations } = await enginelessExecutor(
-      assertParse(original, world.instance),
+// pièces
+copies = patternLinear3d(body,
+  instances = 4,
+  distance = 4cm / 2, axis = Y, useOriginal = true)
+appearance(copies[1], color = "#00ffff")`
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(code, world.instance),
       world.rustContext
     )
     const operation = getAllOperations(operations).find(
@@ -685,18 +689,10 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       throw new Error('Missing pattern operation')
     }
 
-    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
-    const code =
-      original
-        .replace('copies =', '// pièces\ncopies =')
-        .replace('body, instances', 'body,\n  instances')
-        .replace('4, distance', '4,\n  distance') +
-      '\nappearance(copies[1], color = "#00ffff")'
     const edit = await enterEditFlow({
       operation,
       code,
-      ast: assertParse(code, world.instance),
-      artifactGraph: new Map(),
+      artifactGraph,
       rustContext: world.rustContext,
     })
     if (isErr(edit)) {
@@ -1565,7 +1561,6 @@ copies = patternCircular3d(body, axis = Z, instances = 3${center})`
       if (!operation) throw new Error('Missing circular pattern operation')
 
       const edit = await enterEditFlow({
-        ast,
         operation,
         code,
         artifactGraph,

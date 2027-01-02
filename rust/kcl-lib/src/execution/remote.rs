@@ -44,8 +44,11 @@ impl ExecutorContext {
         self.engine
             .validate_session(&self.engine_batch, SourceRange::default())
             .map_err(KclErrorWithOutputs::no_outputs)?;
-        self.cache.write_old_memory(result.memory.clone()).await;
-        Ok(Some(result.outcome.clone()))
+        let mut memory = result.memory.clone();
+        let mut outcome = result.outcome.clone();
+        super::cache::refresh_cached_ranges(&result.program.ast, &program.ast, &mut outcome, &mut memory);
+        self.cache.write_old_memory(memory).await;
+        Ok(Some(outcome))
     }
 
     pub(crate) async fn sketch_exit_outcome(&self, program: &Program) -> crate::front::ExecResult<Option<ExecOutcome>> {

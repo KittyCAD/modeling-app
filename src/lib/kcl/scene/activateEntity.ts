@@ -128,6 +128,7 @@ export async function activateSceneEntityAtPoint(
       operation,
       rustContext: kclManager.rustContext,
       artifact: directArtifact,
+      activateEditSource: isCurrent,
     })
     return
   }

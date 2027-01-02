@@ -46,7 +46,6 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
-import { findKwArg, isTopLevelModule } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
@@ -2003,46 +2002,19 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * to be used in the command bar edit flow.
  */
 const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
-  ast,
   operation,
   rustContext,
   code,
   artifactGraph,
 }) => {
-  if (
-    !ast ||
-    operation.type !== 'StdLibCall' ||
-    !isTopLevelModule(operation.sourceRange)
-  ) {
-    return { reason: 'Missing linear pattern in the current file' }
+  if (operation.type !== 'StdLibCall') {
+    return { reason: 'Wrong operation type' }
   }
 
-  // A cached operation can predate formatting. Its path still identifies the
-  // call, but each argument can move independently within it.
   const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
-  const call = getNodeFromPath<CallExpressionKw>(
-    ast,
-    nodeToEdit,
-    await rustContext.wasmInstancePromise
-  )
-  if (
-    isErr(call) ||
-    call.node.type !== 'CallExpressionKw' ||
-    call.node.callee.name.name !== operation.name
-  ) {
-    return { reason: 'Could not find the linear pattern to edit' }
-  }
-
-  const argumentText = (label: string) => {
-    const arg = findKwArg(label, call.node)
-    if (!arg) {
-      return undefined
-    }
-    return code.slice(toUtf16(arg.start, code), toUtf16(arg.end, code))
-  }
-  const instancesText = argumentText('instances')
-  const distanceText = argumentText('distance')
-  const axis = argumentText('axis')
+  const instancesText = extractStringArgument(code, operation, 'instances')
+  const distanceText = extractStringArgument(code, operation, 'distance')
+  const axis = extractStringArgument(code, operation, 'axis')
   if (!instancesText || !distanceText || !axis) {
     return { reason: 'Missing required linear pattern argument' }
   }
@@ -3819,7 +3791,6 @@ export function getHideOperations(ops: Operation[]): Operation[] {
 }
 
 export interface EnterEditFlowProps {
-  ast?: Node<Program>
   operation: Operation
   code: string
   artifactGraph: ArtifactGraph
@@ -3828,7 +3799,6 @@ export interface EnterEditFlowProps {
 }
 
 export async function enterEditFlow({
-  ast,
   operation,
   code,
   artifact,
@@ -3865,7 +3835,6 @@ export async function enterEditFlow({
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
       const eventPayload = await stdLibInfo.prepareToEdit({
-        ast,
         operation,
         code,
         artifact,
