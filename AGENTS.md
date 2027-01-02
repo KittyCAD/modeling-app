@@ -31,6 +31,12 @@ For routine checks, use the verification commands in [CONTRIBUTING.md](CONTRIBUT
 
 ## Agent skills
 
+### PR architecture reviews
+
+For an interactive calibration exercise, use [calibrate-architecture-receipt](.agents/skills/calibrate-architecture-receipt/SKILL.md) and let the reviewer answer before revealing the receipt.
+
+For a requested architectural assessment of a PR, use [review-pr-architecture](.agents/skills/review-pr-architecture/SKILL.md) to generate a source-linked receipt in the current agent.
+
 ### Application architecture
 
 Use [design-with-plankton](.agents/skills/design-with-plankton/SKILL.md) when introducing or substantially changing an application concern, a dependency between concerns, a shared capability, a Plankton contract, or resource ownership. Identify existing owners before implementation and apply the skill’s architectural review to the final diff. Routine component edits and isolated fixes that leave those boundaries intact can skip this review.
