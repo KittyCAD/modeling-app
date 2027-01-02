@@ -34,6 +34,7 @@ import {
   createMemberExpression,
   nonCodeMetaEmpty,
 } from '@src/lang/create'
+import { toUtf16 } from '@src/lang/errors'
 import { programTextEqual } from '@src/lang/programTextEqual'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import {
@@ -2191,9 +2192,17 @@ export function planSelectionBatch({
     )
   }
 
-  selections.graphSelections.forEach(({ codeRef }) => {
+  selections.graphSelections.forEach(({ codeRef, entityRef }) => {
     if (codeRef?.range?.[1]) {
-      const safeEnd = Math.min(codeRef.range[1], code.length)
+      // Feature Tree selections can already use editor offsets.
+      const id = entityRef && getEntityRefId(entityRef)
+      const artifact = id ? artifactGraph.get(id) : undefined
+      const isSegmentRange =
+        artifact?.type === 'segment' &&
+        artifact.codeRef.range.every((value, i) => value === codeRef.range[i])
+      const safeEnd = isSegmentRange
+        ? toUtf16(codeRef.range[1], code)
+        : Math.min(codeRef.range[1], code.length)
       ranges.push(EditorSelection.cursor(safeEnd))
     }
   })
