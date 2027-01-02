@@ -60,15 +60,52 @@ dividerProfile = sketch(on = YZ) {
   coincident([arc19.start, arc20.end])
   coincident([arc20.start, line1.start])
 
-  tangent([line1, arc2])
-  tangent([arc2, arc3])
-  tangent([arc3, arc4])
-  tangent([line7, arc8])
-  tangent([line11, arc12])
-  tangent([arc12, arc13])
-  tangent([line15, arc16])
-  tangent([line18, arc19])
-  tangent([arc19, arc20])
+  // At a tangent join, the radius is perpendicular to the straight edge.
+  // Where two arcs meet, both centers lie on the same radius line.
+  frontRadius = line(start = [var -16.95mm, var 19.93mm], end = [var -4.16mm, var 18.62mm], construction = true)
+  coincident([frontRadius.start, arc2.start])
+  coincident([frontRadius.end, arc2.center])
+  perpendicular([line1, frontRadius])
+
+  upperJoin = line(start = [var -15.94mm, var 13.47mm], end = [var -23.46mm, var 10.18mm], construction = true)
+  coincident([upperJoin.start, arc3.end])
+  coincident([upperJoin.end, arc3.center])
+  coincident([arc2.center, upperJoin])
+
+  lowerJoin = line(start = [var -16.6mm, var 5.68mm], end = [var -23.46mm, var 10.18mm], construction = true)
+  coincident([lowerJoin.start, arc3.start])
+  coincident([lowerJoin.end, arc3.center])
+  coincident([arc4.center, lowerJoin])
+
+  archRadius = line(start = [var -6.91mm, var 7.84mm], end = [var 1.88mm, var 0.38mm], construction = true)
+  coincident([archRadius.start, arc8.end])
+  coincident([archRadius.end, arc8.center])
+  perpendicular([line7, archRadius])
+
+  rearRadius = line(start = [var 22.02mm, var 3.05mm], end = [var 38.68mm, var 10.24mm], construction = true)
+  coincident([rearRadius.start, arc12.end])
+  coincident([rearRadius.end, arc12.center])
+  perpendicular([line11, rearRadius])
+
+  backJoin = line(start = [var 22.45mm, var 18.36mm], end = [var 38.68mm, var 10.24mm], construction = true)
+  coincident([backJoin.start, arc12.start])
+  coincident([backJoin.end, arc12.center])
+  coincident([arc13.center, backJoin])
+
+  topRadius = line(start = [var 29.21mm, var 45.13mm], end = [var 27.34mm, var 48.02mm], construction = true)
+  coincident([topRadius.start, arc16.start])
+  coincident([topRadius.end, arc16.center])
+  perpendicular([line15, topRadius])
+
+  seatRadius = line(start = [var 18.27mm, var 22.16mm], end = [var 15.19mm, var 22.59mm], construction = true)
+  coincident([seatRadius.start, arc19.end])
+  coincident([seatRadius.end, arc19.center])
+  perpendicular([line18, seatRadius])
+
+  seatJoin = line(start = [var 15.13mm, var 19.48mm], end = [var 15.19mm, var 22.59mm], construction = true)
+  coincident([seatJoin.start, arc19.start])
+  coincident([seatJoin.end, arc19.center])
+  coincident([arc20.center, seatJoin])
 
   horizontal(line6)
   horizontal(line10)
@@ -120,26 +157,12 @@ dividerProfile = sketch(on = YZ) {
   horizontalDistance([line1.start, ORIGIN]) == 16.82mm
   verticalDistance([ORIGIN, line1.start]) == 21.2mm
 
-  horizontalDistance([arc2.end, ORIGIN]) == 15.94mm
-  verticalDistance([ORIGIN, arc2.end]) == 13.47mm
-
-  horizontalDistance([arc3.start, ORIGIN]) == 16.6mm
+  // Set the heights of the front leg, back and rounded top. Let the
+  // tangencies determine the remaining coordinates. The rounded values
+  // in the segment definitions are only starting guesses.
   verticalDistance([ORIGIN, arc3.start]) == 5.68mm
-
-  horizontalDistance([ORIGIN, arc8.start]) == 10.06mm
-  verticalDistance([ORIGIN, arc8.start]) == 8.51mm
-
-  horizontalDistance([ORIGIN, line11.end]) == 22.02mm
-  verticalDistance([ORIGIN, line11.end]) == 3.05mm
-
-  horizontalDistance([ORIGIN, arc12.start]) == 22.45mm
   verticalDistance([ORIGIN, arc12.start]) == 18.36mm
-
-  horizontalDistance([ORIGIN, line15.end]) == 29.21mm
   verticalDistance([ORIGIN, line15.end]) == 45.13mm
-
-  horizontalDistance([ORIGIN, arc16.end]) == 23.93mm
-  verticalDistance([ORIGIN, arc16.end]) == 48.49mm
 
   horizontalDistance([ORIGIN, arc19.start]) == 15.13mm
   verticalDistance([ORIGIN, arc19.start]) == 19.48mm
