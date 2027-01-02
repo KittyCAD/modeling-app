@@ -1,3 +1,4 @@
+import { stepConversion } from '@src/lib/stepConversion/registry/contributions'
 import { attachments } from '@src/lib/zookeeper/attachments'
 import { notificationsService } from '@src/lib/notifications/registry/contract'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
@@ -513,6 +514,34 @@ it('offers a fix for a current diagnostic and ignores a resolved error', async (
   offer?.run()
   expect(chat.draft.peek()).toBe('')
   expect(chat.busy.peek()).toBe(false)
+  expect(action()).toBeUndefined()
+})
+
+it('keeps conversion in the menu but only suggests a STEP from this opening', async () => {
+  const { directory, opening, editor, registry, root, projects } = await setup(
+    false,
+    stepConversion
+  )
+  const chat = directory.get(opening)
+  const src = signal(editor.src.value)
+  const active = {
+    editor: { ...editor, src },
+    id: Symbol(),
+    element: signal(undefined),
+    codeView: signal(undefined),
+  }
+  const action = () =>
+    registry
+      .get(projectBehaviorsFacet)
+      .find((x) => x.id === 'step.convert')
+      ?.forProject(opening, chat, active)
+  expect(action()?.run).toBeTypeOf('function')
+  expect(action()?.suggestion).toBeUndefined()
+  src.value = root + '/part.step'
+  expect(action()?.suggestion?.target).toBe('part.step')
+  src.value = root + '/../other/gear.stp'
+  expect(action()?.suggestion).toBeUndefined()
+  projects.suspend()
   expect(action()).toBeUndefined()
 })
 
