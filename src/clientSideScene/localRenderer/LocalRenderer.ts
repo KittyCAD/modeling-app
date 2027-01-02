@@ -114,7 +114,9 @@ import {
   pass,
   renderGroup,
   select,
+  textureSize,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl'
@@ -1447,9 +1449,45 @@ export class LocalRenderer {
           // Preserve some indirect light even at maximum occlusion while leaving
           // enough contrast to make the setting visibly effective.
           const ambientOcclusion = aoOutput.r.mul(0.8).add(0.2)
-          pipeline.outputNode = scenePassColor.mul(
-            vec4(vec3(ambientOcclusion), 1)
+          const texel = vec2(1).div(vec2(textureSize(scenePassColor)))
+          const depthUV = vec2(scenePassDepth.getDefaultUV())
+          const [left, right, up, down] = [
+            vec2(-1, 0),
+            vec2(1, 0),
+            vec2(0, -1),
+            vec2(0, 1),
+          ].map(
+            (offset) => scenePassDepth.sample(depthUV.add(offset.mul(texel))).r
           )
+          const gradient = vec2(right.sub(left).abs(), down.sub(up).abs())
+          const tangent = select(
+            gradient.x.greaterThan(gradient.y),
+            vec2(0, 1),
+            vec2(1, 0)
+          )
+          pipeline.outputNode = select(
+            gradient.length().greaterThan(scenePassDepth.r.mul(0.015)),
+            select(
+              [vec2(3, 0), vec2(0, 3)]
+                .map((axis) =>
+                  scenePassDepth
+                    .sample(depthUV.add(axis.mul(texel)))
+                    .r.max(
+                      scenePassDepth.sample(depthUV.sub(axis.mul(texel))).r
+                    )
+                    .greaterThanEqual(scenePassDepth.r.mul(0.985))
+                )
+                .reduce((x, y) => x.and(y)),
+              scenePassColor.mul(0.35).add(
+                scenePassColor
+                  .sample(depthUV.add(tangent.mul(texel)))
+                  .add(scenePassColor.sample(depthUV.sub(tangent.mul(texel))))
+                  .mul(0.325)
+              ),
+              scenePassColor
+            ),
+            scenePassColor
+          ).mul(vec4(vec3(ambientOcclusion), 1))
 
           this.ambientOcclusionPipeline = {
             camera,
