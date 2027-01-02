@@ -1042,6 +1042,10 @@ impl Program {
             match item {
                 BodyItem::ImportStatement(stmt) => {
                     if let Some(var_old_name) = stmt.rename_symbol(new_name, pos) {
+                        if matches!(stmt.selector, ImportSelector::None { .. }) {
+                            // A local named `box` can shadow a bare use but not the module prefix `box::`.
+                            self.rename_identifiers(&format!("{var_old_name}::"), new_name, &[]);
+                        }
                         old_name = Some(var_old_name);
                         break;
                     }
@@ -1690,7 +1694,7 @@ impl Expr {
         match self {
             Expr::Literal(_literal) => {}
             Expr::Name(identifier) => {
-                if !excluded.contains(&identifier.name.name.as_str()) {
+                if !excluded.contains(&old_name) {
                     identifier.rename(old_name, new_name);
                 }
             }
@@ -2162,7 +2166,7 @@ impl BinaryPart {
         match self {
             BinaryPart::Literal(_literal) => {}
             BinaryPart::Name(identifier) => {
-                if !excluded.contains(&identifier.name.name.as_str()) {
+                if !excluded.contains(&old_name) {
                     identifier.rename(old_name, new_name);
                 }
             }
@@ -2899,7 +2903,7 @@ impl CallExpressionKw {
 
     /// Rename all identifiers that have the old name to the new given name.
     fn rename_identifiers(&mut self, old_name: &str, new_name: &str, excluded: &[&str]) {
-        if self.sketch_block().is_none() && !excluded.contains(&self.callee.name.name.as_str()) {
+        if self.sketch_block().is_none() && !excluded.contains(&old_name) {
             self.callee.rename(old_name, new_name);
         }
 
@@ -3405,6 +3409,11 @@ impl Name {
             && n.inner == old_name
         {
             self.name.name = new_name.to_owned();
+        } else if !self.abs_path
+            && let Some(module) = old_name.strip_suffix("::")
+            && let Some(root) = self.path.first_mut()
+        {
+            root.rename(module, new_name);
         }
     }
 }
@@ -5799,6 +5808,45 @@ halfWidth = width / 2
             r#"import height as panelHeight, width as span from "panel.kcl"
 area = span * panelHeight
 halfWidth = span / 2
+"#
+        );
+    }
+
+    #[test]
+    fn test_rename_module_alias_updates_qualified_uses() {
+        let code = r#"import "panel.kcl" as box
+import "other.kcl" as other
+import height from "panel.kcl"
+width = 2
+value = box::width
+area = box::width * width
+fn resize(scale) {
+  return box::scale(scale)
+}
+fn local(box) {
+  return box::width + box
+}
+unchanged = other::box + height + std::box
+"#;
+        let mut program = parse(code);
+        let pos = code.find("box").unwrap() + 1;
+
+        assert!(program.rename_symbol("panelData", pos));
+        assert_eq!(
+            program.recast_top(&Default::default(), 0),
+            r#"import "panel.kcl" as panelData
+import "other.kcl" as other
+import height from "panel.kcl"
+width = 2
+value = panelData::width
+area = panelData::width * width
+fn resize(scale) {
+  return panelData::scale(scale)
+}
+fn local(box) {
+  return panelData::width + box
+}
+unchanged = other::box + height + std::box
 "#
         );
     }
