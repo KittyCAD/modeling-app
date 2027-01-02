@@ -62,7 +62,13 @@ export function AreaNavigation({
     <>
       {available.length > 0 && (
         <AreaMenu persistent>
-          <div className={styles.compact}>
+          <div
+            className={styles.compact}
+            onKeyDownCapture={(event) =>
+              event.key === 'Escape' &&
+              event.currentTarget.querySelector('button')?.focus()
+            }
+          >
             <HeaderMenu buttonLabel={menuName}>
               {available.map(({ id, name, open }) => (
                 <Menu.Item key={id}>

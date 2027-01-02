@@ -572,6 +572,39 @@ test(
 )
 
 test(
+  'Home keeps the focused Modeling shortcuts menu in view when widened',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context)
+    await mockChat(page)
+    await setup(context, page, info, [])
+    await page.goto('/home')
+    await page.getByRole('combobox', { name: 'Project', exact: true }).click()
+    await page.getByRole('option', { name: project.title }).click()
+
+    const name = 'Modeling shortcuts'
+    const trigger = page.getByRole('button', { name })
+    const menu = page.getByRole('menu', { name })
+    const row = page.getByRole('group', { name })
+    await page.setViewportSize({ width: 480, height: 816 })
+    await trigger.press('Enter')
+    await expect(menu).toBeFocused()
+    await expect(menu).toHaveAttribute('aria-activedescendant', /.+/)
+    await page.setViewportSize({ width: 1461, height: 896 })
+    await expect(menu).toBeInViewport({ ratio: 1 })
+    await expect(menu).toBeFocused()
+    await expect(row).toBeHidden()
+
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(row).toBeInViewport()
+    await expect(trigger).toBeHidden()
+  }
+)
+
+test(
   'Home modeling shortcuts open editable Areas and reuse collapsed ones',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
