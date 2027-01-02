@@ -4,7 +4,7 @@ type Sketch
 
 ==>
 
-Program(TypeDeclaration(type))
+Program(TypeDeclaration(type, DeclaredType))
 
 # alias
 
@@ -12,7 +12,7 @@ type Temperature = number
 
 ==>
 
-Program(TypeDeclaration(type, TypeName))
+Program(TypeDeclaration(type, DeclaredType, TypeName))
 
 # qualified type alias
 
@@ -20,7 +20,7 @@ type Front = view::Orientation
 
 ==>
 
-Program(TypeDeclaration(type, TypeName))
+Program(TypeDeclaration(type, DeclaredType, TypeName(PathSegment, "::", TypeLeaf)))
 
 # union type in a parameter
 
@@ -38,7 +38,7 @@ type Items = [Sketch | Solid; 1+] | ImportedGeometry | Plane
 
 ==>
 
-Program(TypeDeclaration(type,
+Program(TypeDeclaration(type, DeclaredType,
   UnionType(
     UnionType(ArrayType(UnionType(TypeName, TypeName), Number), TypeName),
     TypeName)))
@@ -49,7 +49,7 @@ type Color { | Red | Green | Blue }
 
 ==>
 
-Program(TypeDeclaration(type, EnumBody(EnumVariant, EnumVariant, EnumVariant)))
+Program(TypeDeclaration(type, DeclaredType, EnumBody(EnumVariant, EnumVariant, EnumVariant)))
 
 # enum multi line
 
@@ -60,7 +60,7 @@ type Color {
 
 ==>
 
-Program(TypeDeclaration(type, EnumBody(EnumVariant, EnumVariant)))
+Program(TypeDeclaration(type, DeclaredType, EnumBody(EnumVariant, EnumVariant)))
 
 # enum empty
 
@@ -68,7 +68,7 @@ type Empty { | }
 
 ==>
 
-Program(TypeDeclaration(type, EnumBody))
+Program(TypeDeclaration(type, DeclaredType, EnumBody))
 
 # enum exported
 
@@ -76,7 +76,7 @@ export type Color { | Red }
 
 ==>
 
-Program(TypeDeclaration(export, type, EnumBody(EnumVariant)))
+Program(TypeDeclaration(export, type, DeclaredType, EnumBody(EnumVariant)))
 
 # enum body on next line
 
@@ -85,7 +85,7 @@ type Color
 
 ==>
 
-Program(TypeDeclaration(type, EnumBody(EnumVariant)))
+Program(TypeDeclaration(type, DeclaredType, EnumBody(EnumVariant)))
 
 # enum with comments
 
@@ -97,7 +97,7 @@ type Color {
 
 ==>
 
-Program(TypeDeclaration(type,
+Program(TypeDeclaration(type, DeclaredType,
                         EnumBody(LineComment,
                                  EnumVariant,
                                  LineComment,
@@ -111,7 +111,7 @@ x = 1
 
 ==>
 
-Program(TypeDeclaration(type, EnumBody(EnumVariant)),
+Program(TypeDeclaration(type, DeclaredType, EnumBody(EnumVariant)),
         VariableDeclaration(VariableDefinition, Equals, Number))
 
 # logical or is not an enum arm

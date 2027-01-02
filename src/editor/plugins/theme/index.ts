@@ -37,6 +37,7 @@ const colors = {
   textFaded,
 }
 const baseKclHighlights = HighlightStyle.define([
+  { tag: [tags.namespace, tags.typeName], fontStyle: 'italic' },
   {
     tag: [tags.keyword, tags.annotation],
     color: colors.orange.light,
