@@ -1,7 +1,10 @@
 import { defineExecutorCapability } from '@src/lib/executors/registry/contract'
-import type { TableData } from '@src/lib/table/sheet'
+import { maxWorkbookBytes, type TableData } from '@src/lib/table/sheet'
 
-async function readTable(input: string, signal: AbortSignal) {
+export const xlsxMediaType =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+async function readTable(input: string | Uint8Array, signal: AbortSignal) {
   const worker = new Worker(new URL('./table.worker.ts', import.meta.url), {
     type: 'module',
   })
@@ -26,4 +29,18 @@ export const csvPreview = defineExecutorCapability({
   matches: ({ mediaType, representation }) =>
     mediaType === 'text/csv' && representation === 'text',
   execute: (contents, { signal }) => readTable(contents, signal),
+})
+
+export const xlsxPreview = defineExecutorCapability({
+  id: 'table.xlsx',
+  matches: ({ mediaType, representation }) =>
+    mediaType === xlsxMediaType && representation === 'binary',
+  revision: ({ editor }) => editor.binary?.value,
+  execute: (_contents, { editor, signal }) => {
+    const bytes = editor.binary?.peek()
+    if (!bytes) return new Error('Open a workbook to preview it.')
+    if (bytes.byteLength > maxWorkbookBytes)
+      return new Error('This workbook is too large to preview.')
+    return readTable(bytes, signal)
+  },
 })
