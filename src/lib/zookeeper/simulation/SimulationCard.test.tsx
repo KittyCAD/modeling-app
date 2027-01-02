@@ -395,11 +395,12 @@ it('browses an earlier diagnostic and restores the result in this message on clo
     await registry.dispose()
   })
   const path = '/Manifold'
+  const title = 'Pressure test'.padEnd(159, '.') + '🟢'
   const previous = directory.replace('1797619106095', '1797619106094')
   source.replaceDirectory(path, [
     {
       path: path + '/' + directory + '/report.md',
-      data: new TextEncoder().encode('# Pressure test'),
+      data: new TextEncoder().encode('# ' + title + ' extra'),
     },
     {
       path: path + '/' + directory + '/summary.json',
@@ -462,6 +463,7 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   expect(
     screen.getByRole('button', { name: /In this message/ })
   ).toHaveAttribute('aria-pressed', 'true')
+  await waitFor(() => expect(screen.getAllByText(title)).toHaveLength(2))
   fireEvent.click(older)
   expect(older).toHaveAttribute('aria-pressed', 'true')
   expect(await screen.findByText('No mesh produced')).toBeInTheDocument()
@@ -474,6 +476,8 @@ it('browses an earlier diagnostic and restores the result in this message on clo
   )
   fireEvent.click(screen.getByText('View project runs'))
   expect(
-    await screen.findByRole('button', { name: /Pressure test/ })
+    await screen.findByRole('button', {
+      name: (name) => name.startsWith(title),
+    })
   ).toHaveAttribute('aria-pressed', 'true')
 })

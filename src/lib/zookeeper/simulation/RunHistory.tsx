@@ -36,7 +36,8 @@ export function useReport(file: Asset | undefined) {
       .then((bytes) => {
         if (!active) return
         const text = new TextDecoder().decode(bytes)
-        const title = /^# ([^\r\n]+)/.exec(text)?.[1]?.trim().slice(0, 160)
+        const heading = /^# ([^\r\n]+)/.exec(text)?.[1]?.trim()
+        const title = heading?.match(/^.{0,160}/su)?.[0]
         const limits =
           text
             .split(/^## Limits\s*$/m)[1]
