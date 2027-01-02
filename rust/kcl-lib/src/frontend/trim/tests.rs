@@ -4077,6 +4077,23 @@ async fn test_trim_arc_arc_intersection_updates_start_and_preserves_constraints(
 }
 
 #[tokio::test]
+async fn test_trim_control_point_spline_at_span_join() {
+    let kcl = r#"@settings(experimentalFeatures = allow, defaultLengthUnit = mm)
+s = sketch(on = XY) {
+  controlPointSpline(points = [
+    [var -40mm, var 0mm], [var -20mm, var 0mm], [var 0mm, var 40mm],
+    [var 20mm, var 0mm], [var 40mm, var 0mm]
+  ])
+}
+"#;
+    let stroke = [Coords2d { x: 0.0, y: 19.98 }, Coords2d { x: 0.0, y: 22.0 }];
+    let result = execute_trim_flow(kcl, &stroke, ObjectId(1))
+        .await
+        .expect("stroke crosses the spline at its peak");
+    assert!(!result.kcl_code.contains("controlPointSpline"));
+}
+
+#[tokio::test]
 /// Control point spline trim case 1:
 /// tail-trimming a spline should keep the same number of control points, redistribute
 /// them along the kept side, and drop constraints authored on internal control points.
