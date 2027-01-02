@@ -10,10 +10,11 @@ import { err } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 
 describe('pattern copy transform AST mods', () => {
-  async function getPatternFixture() {
+  async function getPatternFixture(input = 'extrude001') {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const code = `extrude001 = 0
-pattern001 = patternLinear3d(extrude001, instances = 3, distance = 10, axis = [0, 0, 1])`
+extrude002 = 0
+pattern001 = patternLinear3d(${input}, instances = 3, distance = 10, axis = [0, 0, 1])`
     const ast = assertParse(code, instance)
     const sourceRange: [number, number, number] = [0, code.indexOf('\n'), 0]
     const sourcePathToNode = getNodePathFromSourceRange(ast, sourceRange)
@@ -156,6 +157,53 @@ pattern001 = patternLinear3d(extrude001, instances = 3, distance = 10, axis = [0
       'hidden001 = hide(pattern001[1])'
     )
   })
+
+  it.each([
+    [0, 2, 2],
+    [1, 0, 3],
+    [1, 1, 4],
+    [1, 2, 5],
+  ])(
+    'hides input %i instance %i at pattern001[%i]',
+    async (input, patternIndex, index) => {
+      const {
+        artifactGraph,
+        ast,
+        instance,
+        pattern: first,
+      } = await getPatternFixture('[extrude001, extrude002]')
+      const second = {
+        ...first,
+        id: 'second-pattern',
+        sourceId: 'second-body',
+        copyIds: ['second-copy-1', 'second-copy-2'],
+      }
+      artifactGraph.set(second.id, second)
+      const artifact = [first, second][input]
+      const ids = [artifact.sourceId, ...artifact.copyIds]
+      const result = addHide({
+        ast,
+        artifactGraph,
+        objects: {
+          graphSelections: [
+            {
+              artifact,
+              codeRef: artifact.codeRef,
+              engineEntityId: ids[patternIndex],
+              patternIndex,
+            },
+          ],
+          otherSelections: [],
+        },
+        wasmInstance: instance,
+      })
+      if (err(result)) throw result
+
+      expect(recast(result.modifiedAst, instance)).toContain(
+        `hide(pattern001[${index}])`
+      )
+    }
+  )
 
   it('executes hide for a copied pattern body index', async () => {
     const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()

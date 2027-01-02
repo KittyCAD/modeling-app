@@ -1049,7 +1049,12 @@ export function getVariableExprsFromSelection(
   const pushedNames = {} as Record<string, boolean>
   for (const s of selection.graphSelections) {
     const resolvedForSegment = resolveToCodeRef(s, artifactGraph)
-    const patternExpr = getPatternExprFromSelection(s, ast, wasmInstance)
+    const patternExpr = getPatternExprFromSelection(
+      s,
+      ast,
+      wasmInstance,
+      artifactGraph
+    )
     if (patternExpr) {
       const key = splitOutputExprKey(patternExpr)
       if (pushedNames[key]) {
@@ -1351,20 +1356,36 @@ export function artifactToEntityRef(
 function getPatternExprFromSelection(
   selection: Selection,
   ast: Node<Program>,
-  wasmInstance: ModuleType
+  wasmInstance: ModuleType,
+  artifactGraph: ArtifactGraph
 ): Expr | null {
   const artifact = selection.artifact
   if (artifact?.type !== 'pattern') {
     return null
   }
 
-  const patternIndex =
+  let patternIndex =
     selection.patternIndex ??
     (selection.engineEntityId
       ? artifact.copyIds.indexOf(selection.engineEntityId) + 1
       : undefined)
   if (patternIndex !== undefined && patternIndex < 0) {
     return null
+  }
+
+  // KCL flattens each input and its copies in pattern command order.
+  if (patternIndex !== undefined && artifactGraph.has(artifact.id)) {
+    for (const prior of artifactGraph.values()) {
+      if (prior.id === artifact.id) break
+      if (
+        prior.type === 'pattern' &&
+        prior.codeRef.range.every(
+          (value, i) => value === artifact.codeRef.range[i]
+        )
+      ) {
+        patternIndex += 1 + prior.copyIds.length
+      }
+    }
   }
 
   const pathCandidates = [
