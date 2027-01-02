@@ -1116,6 +1116,12 @@ impl ArgData {
     pub fn is_labelled(&self) -> bool {
         matches!(self.kind, ArgKind::Labelled(_))
     }
+
+    /// Whether callers can pass this argument in the given KCL version.
+    pub fn is_available(&self, version: crate::KclVersion) -> bool {
+        crate::execution::kcl_value::param_unavailable_reason(version, self.added_in.as_ref(), self.removed_in.as_ref())
+            .is_none()
+    }
 }
 
 impl ArgKind {

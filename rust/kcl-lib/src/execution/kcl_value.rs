@@ -282,7 +282,7 @@ pub(crate) enum ParamUnavailable<'a> {
     Removed(&'a VersionConstraint),
 }
 
-fn param_unavailable_reason<'a>(
+pub(crate) fn param_unavailable_reason<'a>(
     version: KclVersion,
     added_in: Option<&'a VersionConstraint>,
     removed_in: Option<&'a VersionConstraint>,

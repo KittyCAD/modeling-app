@@ -381,8 +381,7 @@ impl Backend {
 
         let arg_label_completions = callee_args
             .iter()
-            // Don't suggest labels for unlabelled args!
-            .filter(|(_arg_name, arg_data)| arg_data.props.is_labelled())
+            .filter(move |(_, arg)| arg.props.is_labelled() && arg.props.is_available(program.kcl_version))
             .map(|(arg_name, arg_data)| CompletionItem {
                 label: arg_name.to_owned(),
                 label_details: None,
@@ -2704,6 +2703,27 @@ return 42"#;
             !args.contains_key("toRadians"),
             "module fn should NOT be keyed by bare short name"
         );
+    }
+
+    #[tokio::test]
+    async fn argument_completions_follow_program_version() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        for (version, legacy) in [("2.0", true), ("3.0-preview", false), ("3.0", false)] {
+            let prefix = if legacy { "ta" } else { "leg" };
+            for (name, size) in [("fillet", "radius"), ("chamfer", "length")] {
+                let code = format!("@settings(kclVersion = \"{version}\")\nresult = {name}(part, {prefix})");
+                let program = crate::Program::parse_no_errs(&code).unwrap();
+                let labels: std::collections::HashSet<_> = server
+                    .try_arg_completions(&program, code.len() - 1, &code)
+                    .unwrap()
+                    .map(|item| item.label)
+                    .collect();
+                assert_eq!(labels.contains("legacyMethod"), legacy, "{code}");
+                assert_eq!(labels.contains("version"), legacy, "{code}");
+                assert_eq!(labels.contains("tangentChain"), !legacy, "{code}");
+                assert!(labels.contains(size), "{code}");
+            }
+        }
     }
 
     #[test]
