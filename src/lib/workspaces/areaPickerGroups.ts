@@ -16,6 +16,7 @@ const sections = {
     'ttc',
   ],
   Design: [
+    'kcl.aircraft',
     'kcl.bodies',
     'editors.code',
     'kcl.debug',

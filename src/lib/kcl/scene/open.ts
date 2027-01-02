@@ -1,4 +1,5 @@
 import type { Executor } from '@src/lib/executors/registry/contract'
+import { Mesh, type BufferGeometry, type Material } from 'three'
 import {
   localView,
   type LocalExecutions,
@@ -73,6 +74,11 @@ export interface KclSceneResource {
   }
 
   readonly element: HTMLElement
+  /** Draw in this viewport's document units. The caller owns the buffers and material. */
+  attachPreviewMesh?: (
+    geometry: BufferGeometry,
+    material: Material
+  ) => () => void
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
   readonly localHost: LocalRendererHost | undefined
@@ -359,6 +365,11 @@ export async function openKclScene({
     sceneInfra.animate()
     return {
       element,
+      attachPreviewMesh(geometry, material) {
+        const mesh = new Mesh(geometry, material)
+        sceneInfra.scene.add(mesh)
+        return () => mesh.removeFromParent()
+      },
       sceneInfra,
       machineInput: {
         manager,
