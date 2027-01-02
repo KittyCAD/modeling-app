@@ -19,27 +19,41 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import styles from './Factory.module.css'
 
+type PortalDestination =
+  | { kind: 'jobs' }
+  | { kind: 'job' | 'quote' | 'pay' | 'continue'; job: string }
+
+const portalLabels = {
+  jobs: 'View Zoo Manufacturing jobs',
+  job: 'View job in Zoo Manufacturing',
+  quote: 'View on website',
+  pay: 'Review and pay on website',
+  continue: 'Continue payment on website',
+}
+
 export function Portal({
-  job,
   variant,
-}: {
-  job?: string
-  variant?: ActionButtonVariant
-}) {
-  const href = withSiteBaseURL(
-    '/account/manufacturing' + (job ? '?job=' + encodeURIComponent(job) : '')
-  )
+  ...destination
+}: PortalDestination & { variant?: ActionButtonVariant }) {
+  const url = new URL(withSiteBaseURL('/account/manufacturing'))
+  if (destination.kind !== 'jobs') {
+    url.searchParams.set('job', destination.job)
+    if (destination.kind !== 'job') {
+      url.searchParams.set('quote', 'true')
+      url.hash = 'manufacturing-quote'
+    }
+  }
   return (
     <a
       className={
         variant ? getActionButtonClasses({ variant }) : styles.secondary
       }
-      href={href}
+      href={url.href}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={openExternalBrowserIfDesktop(href)}
+      onClick={openExternalBrowserIfDesktop(url.href)}
     >
-      {job ? 'View job in Zoo Manufacturing' : 'View Zoo Manufacturing jobs'}{' '}
+      {portalLabels[destination.kind]}{' '}
       <CustomIcon
         name="arrowRight"
         className="h-4 w-4 -rotate-45"

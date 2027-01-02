@@ -17,6 +17,7 @@ import {
   type FactoryDraft,
   hasSubmissionChanges,
   type RecentJob,
+  specifications,
   summary,
 } from '@src/lib/manufacturing/account'
 import {
@@ -31,6 +32,7 @@ import {
   jobTimestamp,
   Manufacturing,
 } from '@src/lib/manufacturing/JobsList'
+import { QuotePanel, QuoteRowAction } from '@src/lib/manufacturing/QuotePanel'
 import { Portal } from '@src/lib/manufacturing/Portal'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
@@ -170,21 +172,6 @@ function CloudProject({
   )
 }
 
-// The current customer endpoint returns JSON fields. Older SDK types describe
-// specs as a string, so only render known scalar fields from an object.
-function specifications(specs: unknown) {
-  if (!specs || typeof specs !== 'object') return []
-  return Object.entries(specs).flatMap(([key, value]) => {
-    if (
-      !['material', 'finish', 'quantity', 'needed_by', 'notes'].includes(key) ||
-      (typeof value !== 'string' && typeof value !== 'number') ||
-      value === ''
-    )
-      return []
-    return [{ label: key.replaceAll('_', ' '), value }]
-  })
-}
-
 function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
   const row = summary(detail.job)
   const parts = detail.current_version?.submitted_inputs?.parts
@@ -197,6 +184,7 @@ function detailSummary(detail: FactoryCustomerJobDetail): RecentJob {
 }
 
 function JobDetail({
+  showQuote = false,
   placement,
   id,
   account,
@@ -204,11 +192,14 @@ function JobDetail({
   submitted,
 }: {
   id: string
+  showQuote?: boolean
   submitted?: FactoryDraft
   account: FactoryAccount
   back: () => void
 } & GlobalAreaProps) {
   useSignals()
+  const [notice, setNotice] = useState('')
+  const open = useOpenManufacture()
   const [loaded, setLoaded] = useState<{
     detail: FactoryCustomerJobDetail
     row: RecentJob
@@ -283,6 +274,25 @@ function JobDetail({
         .view.open(active.tabId, placement?.id)
     back()
   }
+  function reloadJob() {
+    setLoaded(undefined)
+    retry((n) => n + 1)
+  }
+  if (showQuote && detail?.quote && !failed) {
+    return (
+      <QuotePanel
+        key={detail.quote.id}
+        account={account}
+        job={detail}
+        reloadJob={reloadJob}
+        back={(message) => {
+          setNotice(message ?? '')
+          reloadJob()
+          open({ job: id })
+        }}
+      />
+    )
+  }
   const content = (
     <div className={styles.stack}>
       <button
@@ -296,6 +306,25 @@ function JobDetail({
       {detail && row ? (
         <>
           <JobSummary job={row} />
+          {notice && <p role="status">{notice}</p>}
+          {!detail.quote && ['new', 'quoting'].includes(detail.job.status) && (
+            <p className="m-0 rounded-lg bg-2 p-3">
+              When your quote is ready, open this job in Manufacturing and
+              choose <strong>View quote</strong>. You can review it here, then
+              approve and pay on the Zoo website.
+            </p>
+          )}
+          {detail.quote && (
+            <ActionButton
+              Element="button"
+              type="button"
+              variant="primary"
+              className="self-start"
+              onClick={() => open({ job: id, quote: true })}
+            >
+              View quote
+            </ActionButton>
+          )}
           {revision && (
             <div className="flex flex-wrap items-center gap-2">
               {confirming ? (
@@ -397,7 +426,7 @@ function JobDetail({
       ) : (
         <span role="status">Loading job…</span>
       )}
-      <Portal job={id} />
+      <Portal kind="job" job={id} />
     </div>
   )
   return (
@@ -411,9 +440,11 @@ function History({
   placement,
   account,
   selected,
+  showQuote,
   inWorkspace,
 }: {
   account: FactoryAccount
+  showQuote?: boolean
   selected?: string | null
   inWorkspace: boolean
 } & GlobalAreaProps) {
@@ -446,6 +477,7 @@ function History({
         placement={placement}
         key={jobs.find((job) => job.id === selected)?.jobVersionId}
         id={selected}
+        showQuote={showQuote}
         account={account}
         back={() => open({ action: 'all-jobs' })}
       />
@@ -483,6 +515,7 @@ function History({
           return title ? { ...job, title } : job
         }),
         hasMore: !!next,
+        quote: (job) => <QuoteRowAction account={account} job={job} />,
         project: (job) => inWorkspace && <CloudProject job={job} />,
         refresh: inWorkspace && (
           <ActionButton
@@ -520,7 +553,7 @@ function History({
                 Load more
               </ActionButton>
             ) : null}
-            <Portal variant="ghost" />
+            <Portal kind="jobs" variant="ghost" />
           </div>
         ),
       }}
@@ -644,9 +677,10 @@ export default function ManufacturingJobs({ placement }: GlobalAreaProps) {
   return 'account' in state ? (
     <History
       placement={placement}
-      key={JSON.stringify([state.generation, selected])}
+      key={JSON.stringify([state.generation, selected?.id])}
       account={state.account}
-      selected={selected}
+      selected={selected?.id}
+      showQuote={selected?.kind === 'manufacturing.quote'}
       inWorkspace={inWorkspace}
     />
   ) : (

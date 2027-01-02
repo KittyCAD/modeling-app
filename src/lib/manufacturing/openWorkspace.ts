@@ -8,7 +8,7 @@ import {
 } from '@src/lib/manufacturing/DiscardActions'
 import { type FactoryDraft, partsOf } from '@src/lib/manufacturing/draft'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import { jobNavigation } from '@src/lib/manufacturing/navigation'
+import { jobNavigation, selectedJob } from '@src/lib/manufacturing/navigation'
 import { PATHS } from '@src/lib/navigation/paths'
 import { reportRejection } from '@src/lib/trap'
 import { switchWorkspace } from '@src/lib/workspaces/workspaceSwitch'
@@ -25,7 +25,7 @@ import {
 import { routerService } from '@src/lib/navigation/registry/contract'
 
 type Destination =
-  | { job: string }
+  | { job: string; quote?: boolean }
   | { action: 'all-jobs' }
   | { action: 'new-job' | 'resume'; placementId?: string }
 
@@ -153,14 +153,14 @@ export function useOpenManufacture() {
       destination &&
       ('job' in destination || destination.action === 'all-jobs')
     ) {
-      // Revising a job also navigates to the list, with the form already open.
-      if ('job' in destination)
+      // Moving between a job and its quote must leave other tabs' drafts open.
+      if ('job' in destination && selectedJob(tabs)?.id !== destination.job)
         registry.required(factoryService).peek().view.close()
       return tabs.openGlobal(
         { kind: 'destination', workspace: 'manufacture' },
         'manufacturing',
         'job' in destination
-          ? jobNavigation.publish(destination.job)
+          ? jobNavigation.publish(destination.job, destination.quote)
           : undefined
       )
     }

@@ -6,7 +6,7 @@ import {
 import { validate } from 'uuid'
 
 /** A job is addressable even without a source project or an account history row. */
-export const jobNavigation = globalNavigation('job', (id) => {
+const jobAddress = globalNavigation('job', (id) => {
   const valid = id && validate(id)
   return {
     defaultWorkspace: 'manufacture',
@@ -17,7 +17,26 @@ export const jobNavigation = globalNavigation('job', (id) => {
   }
 })
 
+export const jobNavigation = {
+  ...jobAddress,
+  publish(id: string, quote = false) {
+    const params = jobAddress.publish(id)
+    if (quote) params.quote = 'true'
+    return params
+  },
+  read(params: URLSearchParams) {
+    const job = jobAddress.read(params)
+    return job && params.get('quote') === 'true'
+      ? { ...job, kind: 'manufacturing.quote' }
+      : job
+  },
+}
+
+export function isJobResource(kind?: string) {
+  return kind === 'manufacturing.job' || kind === 'manufacturing.quote'
+}
+
 export function selectedJob(tabs: ReturnType<typeof createWorkspaceTabs>) {
   const resource = selectedResource(tabs)
-  return resource?.kind === 'manufacturing.job' ? resource.id : undefined
+  return isJobResource(resource?.kind) ? resource : undefined
 }
