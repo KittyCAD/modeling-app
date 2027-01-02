@@ -5,5 +5,11 @@ import type { LabeledArg } from "./LabeledArg";
 import type { Name } from "./Name";
 import type { Node } from "./Node";
 import type { NonCodeMeta } from "./NonCodeMeta";
+import type { SourceRange } from "./SourceRange";
 
-export type CallExpressionKw = { "type": "CallExpressionKw", callee: Node<Name>, unlabeled: Expr | null, arguments: Array<LabeledArg>, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], nonCodeMeta?: NonCodeMeta, block?: Node<Block>, };
+export type CallExpressionKw = { "type": "CallExpressionKw", callee: Node<Name>, unlabeled: Expr | null, arguments: Array<LabeledArg>, 
+/**
+ * Complete written values when grouping extends the expression range. Indexed in
+ * source order, including the initial unlabeled argument. Use only on a fresh parse.
+ */
+argumentRanges?: Array<SourceRange | null>, digest?: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], nonCodeMeta?: NonCodeMeta, block?: Node<Block>, };

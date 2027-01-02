@@ -3980,19 +3980,31 @@ fn pipe_sep(i: &mut TokenSlice) -> ModalResult<()> {
     Ok(())
 }
 
-fn labeled_argument(i: &mut TokenSlice) -> ModalResult<LabeledArg> {
-    (
-        opt((
-            terminated(nameable_identifier, opt(whitespace)),
-            terminated(one_of((TokenType::Operator, "=")), opt(whitespace)),
-        )),
-        expression,
-    )
-        .map(|(label, arg)| LabeledArg {
-            label: label.map(|(l, _)| l),
-            arg,
-        })
-        .parse_next(i)
+// Keep the consumed syntax separate from the expression span used by diagnostics.
+fn argument_value(i: &mut TokenSlice) -> ModalResult<(Expr, Option<SourceRange>)> {
+    let before = i.clone();
+    let arg = expression(i)?;
+    let tokens = &before[..before.len() - i.len()];
+    let range = match (
+        tokens.iter().find(|token| token.is_code_token()),
+        tokens.iter().rfind(|token| token.is_code_token()),
+    ) {
+        (Some(first), Some(last)) => SourceRange::new(first.start, last.end, first.module_id),
+        _ => return Ok((arg, None)),
+    };
+    let extended = (range != SourceRange::from(&arg)).then_some(range);
+    Ok((arg, extended))
+}
+
+fn labeled_argument(i: &mut TokenSlice) -> ModalResult<(LabeledArg, Option<SourceRange>)> {
+    let label = opt((
+        terminated(nameable_identifier, opt(whitespace)),
+        terminated(one_of((TokenType::Operator, "=")), opt(whitespace)),
+    ))
+    .parse_next(i)?
+    .map(|(label, _)| label);
+    let (arg, range) = argument_value(i)?;
+    Ok((LabeledArg { label, arg }, range))
 }
 
 fn record_ty_field(i: &mut TokenSlice) -> ModalResult<(Node<Identifier>, Node<Type>)> {
@@ -4579,6 +4591,10 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
                     .map(|(index, nodes)| (index + 1, nodes))
                     .collect();
             } else {
+                // Drop the corresponding written value from the recovered call too.
+                if let Some(ranges) = &mut fn_call.argument_ranges {
+                    ranges.drain(..1);
+                }
                 ParseContext::err(CompilationIssue::err(
                     unlabeled.into(),
                     "Sketch blocks cannot have an unlabeled argument. Use a labeled argument instead, like `on = XY`.",
@@ -4601,13 +4617,15 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
 
     // Special case: no args or one arg (unlabeled)
     let checkpoint = i.checkpoint();
-    let mut initial_unlabeled_arg = opt(expression).parse_next(i)?;
+    let (mut initial_unlabeled_arg, initial_range) = opt(argument_value).parse_next(i)?.unzip();
+    let mut argument_ranges = initial_range.flatten().map(|range| vec![Some(range)]);
 
     // A label would parse as an expression, but if there's an `=` following then it is more likely
     // to be a labelled arg.
     if peek((opt(whitespace), equals)).parse_next(i).is_ok() {
         i.reset(&checkpoint);
         initial_unlabeled_arg = None;
+        argument_ranges = None;
     } else {
         let early_close = peek((opt(whitespace), close_paren)).parse_next(i);
         if early_close.is_ok() {
@@ -4619,6 +4637,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                 CallExpressionKw {
                     callee: fn_name,
                     unlabeled: initial_unlabeled_arg,
+                    argument_ranges,
                     arguments: Default::default(),
                     digest: None,
                     non_code_meta: Default::default(),
@@ -4642,8 +4661,8 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
     #[allow(clippy::large_enum_variant)]
     enum ArgPlace {
         NonCode(Node<NonCodeNode>),
-        LabeledArg((LabeledArg, Option<SourceRange>)),
-        UnlabeledArg(Expr),
+        LabeledArg(((LabeledArg, Option<SourceRange>), Option<SourceRange>)),
+        UnlabeledArg((Expr, Option<SourceRange>)),
         Keyword(Token),
     }
     let args: Vec<_> = repeat(
@@ -4652,10 +4671,18 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
             terminated(non_code_node.map(ArgPlace::NonCode), whitespace),
             terminated(any_keyword.map(ArgPlace::Keyword), whitespace),
             (labeled_argument, labeled_arg_separator).map(ArgPlace::LabeledArg),
-            expression.map(ArgPlace::UnlabeledArg),
+            argument_value.map(ArgPlace::UnlabeledArg),
         )),
     )
     .parse_next(i)?;
+    let mut record_range = |index: usize, range: Option<SourceRange>| {
+        if let Some(range) = range {
+            let position = usize::from(initial_unlabeled_arg.is_some()) + index;
+            let ranges = argument_ranges.get_or_insert_with(Vec::new);
+            ranges.resize(position, None);
+            ranges.push(Some(range));
+        }
+    };
     let (args, non_code_nodes): (Vec<_>, BTreeMap<usize, _>) = args.into_iter().enumerate().try_fold(
         (Vec::new(), BTreeMap::new()),
         |(mut args, mut non_code_nodes), (index, e)| {
@@ -4663,7 +4690,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                 ArgPlace::NonCode(x) => {
                     non_code_nodes.insert(index, vec![x]);
                 }
-                ArgPlace::LabeledArg((x, bad_token_source_range)) => {
+                ArgPlace::LabeledArg(((x, range), bad_token_source_range)) => {
                     if let Some(bad_token_source_range) = bad_token_source_range {
                         return Err(ErrMode::Cut(
                             CompilationIssue::fatal(
@@ -4673,6 +4700,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                             .into(),
                         ));
                     }
+                    record_range(args.len(), range);
                     args.push(x);
                 }
                 ArgPlace::Keyword(kw) => {
@@ -4687,7 +4715,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                         .into(),
                     ));
                 }
-                ArgPlace::UnlabeledArg(arg) => {
+                ArgPlace::UnlabeledArg((arg, range)) => {
                     let followed_by_equals = peek((opt(whitespace), equals)).parse_next(i).is_ok();
                     if followed_by_equals {
                         return Err(ErrMode::Cut(
@@ -4698,6 +4726,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
                             .into(),
                         ));
                     } else {
+                        record_range(args.len(), range);
                         args.push(LabeledArg { label: None, arg });
                     }
                 }
@@ -4750,6 +4779,7 @@ fn fn_call_kw(i: &mut TokenSlice) -> ModalResult<Node<CallExpressionKw>> {
         CallExpressionKw {
             callee: fn_name,
             unlabeled: initial_unlabeled_arg,
+            argument_ranges,
             arguments: args,
             digest: None,
             non_code_meta,
@@ -5024,6 +5054,65 @@ e
         let tokens = crate::parsing::token::lex("{ a = 1 } + 2", ModuleId::default()).unwrap();
         let tokens = tokens.as_slice();
         in_ctx(|| binary_expression.parse(tokens)).unwrap();
+    }
+
+    #[test]
+    fn grouped_argument_program_json_round_trip() {
+        let (program, _) = crate::Program::parse("pillar = post(height = 20mm / (1 + 1))").unwrap();
+        let program = program.unwrap();
+        // Match Studio's JSON.parse and JSON.stringify round trip through JS objects.
+        let json = serde_json::to_value(&program).unwrap().to_string();
+        assert!(json.contains("argumentRanges"));
+        let decoded: crate::Program = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_value(decoded).unwrap().to_string(), json);
+    }
+
+    #[test]
+    fn complete_argument_ranges() {
+        let module = ModuleId::from_usize(7);
+        for (src, index, value) in [
+            ("f(((10mm)))", 0, "((10mm))"),
+            ("f((8 + 2) / 2, y = 3)", 0, "(8 + 2) / 2"),
+            ("f(x = 20mm / (1 + 1))", 0, "20mm / (1 + 1)"),
+            ("f(x = ((8 + 2) / (1 + 1)))", 0, "((8 + 2) / (1 + 1))"),
+            ("f(height, width, x = -(2mm + 1mm))", 2, "-(2mm + 1mm)"),
+            ("f(x = bar(y = (1 + 2)))", 0, "bar(y = (1 + 2))"),
+            (
+                r#"f("é (1)", x = 20mm / (1 + 1 /* ) */),)"#,
+                1,
+                "20mm / (1 + 1 /* ) */)",
+            ),
+            (
+                "f(height, // keep (\n x = 20mm / (1 + 1 // )\n), y = 3)",
+                1,
+                "20mm / (1 + 1 // )\n)",
+            ),
+            ("f(height, width)", 1, "width"),
+        ] {
+            let tokens = crate::parsing::token::lex(src, module).unwrap();
+            let call = in_ctx(|| fn_call_kw.parse(tokens.as_slice())).unwrap();
+            let arg = call
+                .unlabeled
+                .iter()
+                .chain(call.arguments.iter().map(|a| &a.arg))
+                .nth(index)
+                .unwrap();
+            let span = call
+                .argument_ranges
+                .as_ref()
+                .and_then(|ranges| ranges.get(index))
+                .copied()
+                .flatten()
+                .unwrap_or_else(|| SourceRange::from(arg));
+            assert_eq!(span.module_id(), module);
+            assert_eq!(&src[span.start()..span.end()], value);
+            let replaced = src.replacen(value, "30mm", 1);
+            let mut edited = src.to_owned();
+            edited.replace_range(span.start()..span.end(), "30mm");
+            assert_eq!(edited, replaced);
+            let edited = crate::parsing::token::lex(&edited, module).unwrap();
+            in_ctx(|| fn_call_kw.parse(edited.as_slice())).unwrap();
+        }
     }
 
     #[test]
