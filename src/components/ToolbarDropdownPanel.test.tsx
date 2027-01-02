@@ -66,6 +66,7 @@ describe('ToolbarDropdownPanel', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     if (originalHidePopover) {
       Object.defineProperty(
         HTMLElement.prototype,
@@ -120,6 +121,30 @@ describe('ToolbarDropdownPanel', () => {
     )
     expect(firstAnchor).not.toBe(secondAnchor)
     expect(mocks.reportClientError).not.toHaveBeenCalled()
+  })
+
+  test('caps the panel before measuring on open and resize', () => {
+    vi.stubGlobal('innerHeight', 400)
+    let heightAtMeasurement = ''
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: HTMLElement) {
+        if (this.tagName === 'BUTTON') return new DOMRect(100, 122, 40, 30)
+        heightAtMeasurement = this.style.maxHeight
+        return new DOMRect(20, 168, 200, 224)
+      }
+    )
+
+    const { container, unmount } = render(<Dropdown label="More constraints" />)
+    const panel = container.querySelector<HTMLElement>('[popover]')
+    expect(heightAtMeasurement).toBe('min(80vh, 224px)')
+
+    vi.stubGlobal('innerHeight', 550)
+    window.dispatchEvent(new Event('resize'))
+    expect(heightAtMeasurement).toBe('min(80vh, 374px)')
+    expect(mocks.reportClientError).not.toHaveBeenCalled()
+
+    unmount()
+    expect(panel?.style.maxHeight).toBe('')
   })
 
   test('falls back to trigger geometry when native anchoring does not resolve', async () => {
