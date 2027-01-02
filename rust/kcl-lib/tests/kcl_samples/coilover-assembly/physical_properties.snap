@@ -18,12 +18,12 @@ description: Physical properties coilover-assembly.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 85234.25133593667
+    "value": 85215.1115509123
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 335.0014621669043
+    "value": 334.95554236223313
   }
 }
