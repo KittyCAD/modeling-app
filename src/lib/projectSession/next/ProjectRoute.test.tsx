@@ -4001,6 +4001,36 @@ describe('project screen', () => {
     expect(screen.queryByText(/is unavailable/)).toBeNull()
     router.dispose()
   })
+
+  it('keeps the active tab in view when its project name grows', async () => {
+    const projects = services.required(projectSessionService)
+    const session = openProject('Pin')
+    await renderFilesPane(
+      session,
+      undefined,
+      '/local/%2Fprojects%2FPin?workspace=project'
+    )
+    const close = await screen.findByRole('button', { name: 'Close Pin tab' })
+    const tab = close.parentElement!
+    const strip = tab.parentElement!
+    vi.spyOn(strip, 'clientWidth', 'get').mockReturnValue(350)
+    vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(200, 0, 300, 32)
+    )
+    vi.spyOn(tab, 'offsetWidth', 'get').mockReturnValue(300)
+
+    const title = 'Left driven gear coupling'
+    act(() => projects.updateMetadata(session, { title }))
+    expect(close).toHaveAccessibleName(`Close ${title} tab`)
+    expect(strip.scrollLeft).toBe(150)
+
+    strip.scrollLeft = 0
+    act(() =>
+      projects.updateMetadata(session, { title, defaultFile: 'part.kcl' })
+    )
+    expect(strip.scrollLeft).toBe(0)
+  })
+
   it('distinguishes same-named cloud tabs and their close buttons', async () => {
     await installGlobalWorkspaces()
     const projects = services.required(projectSessionService)

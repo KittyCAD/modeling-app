@@ -25,6 +25,7 @@ import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import {
   isHomePreview,
   isIndependentProjectTab,
+  selectedProject,
   type WorkspaceTab,
 } from '@src/lib/workspaces/tabs'
 import { cloudProjectId } from '@src/lib/projectSession/next/types'
@@ -51,6 +52,7 @@ export function WorkspaceTabs() {
   const stripRef = useRef<HTMLDivElement>(null)
   const activeTab = useRef<HTMLDivElement>(null)
   const active = store?.activeId.value
+  const activeTitle = store && selectedProject(store)?.metadata.title
   const reveal = () => {
     const strip = stripRef.current
     const tab = activeTab.current
@@ -67,7 +69,7 @@ export function WorkspaceTabs() {
     reveal()
     const strip = stripRef.current
     if (strip) return observeResize([strip], reveal)
-  }, [active, selection?.workspace?.id, store?.visible.value])
+  }, [active, activeTitle, selection?.workspace?.id, store?.visible.value])
   if (!store?.visible.value) return null
 
   const items = store.items.value
