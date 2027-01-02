@@ -626,7 +626,7 @@ profile = sketch(on = XY) {
   circle(center = [5mm, 0mm], start = [6mm, 0mm])
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
-copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = !keepOriginal, useOriginal = keepOriginal)`
+copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = !(keepOriginal | false), useOriginal = keepOriginal)`
       const ast = assertParse(code, instance)
       const { operations, artifactGraph } = await enginelessExecutor(
         ast,
@@ -639,7 +639,6 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       const edit = await enterEditFlow({
         operation,
         code,
-        ast,
         artifactGraph,
         rustContext,
       })
@@ -650,7 +649,7 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
         .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
       expect(defaults).toMatchObject({
         rotateDuplicates: {
-          valueText: '!keepOriginal',
+          valueText: '!(keepOriginal | false)',
           valueCalculated: 'true',
         },
         useOriginal: { valueText: 'keepOriginal', valueCalculated: 'false' },
@@ -676,14 +675,18 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
 
   it('reads linear pattern arguments from the current call after an appearance edit', async () => {
     const world = await buildTheWorldAndNoEngineConnection()
-    const original = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 profile = sketch(on = XY) {
   circle(center = [0mm, 0mm], start = [2mm, 0mm])
 }
 body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 5mm)
-copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useOriginal = true)`
-    const { operations } = await enginelessExecutor(
-      assertParse(original, world.instance),
+// pièces
+copies = patternLinear3d(body,
+  instances = 4,
+  distance = 4cm / 2, axis = Y, useOriginal = true)
+appearance(copies[1], color = "#00ffff")`
+    const { operations, artifactGraph } = await enginelessExecutor(
+      assertParse(code, world.instance),
       world.rustContext
     )
     const operation = getAllOperations(operations).find(
@@ -693,18 +696,10 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
       throw new Error('Missing pattern operation')
     }
 
-    // Appending Appearance can reuse an operation whose byte offsets predate formatting.
-    const code =
-      original
-        .replace('copies =', '// pièces\ncopies =')
-        .replace('body, instances', 'body,\n  instances')
-        .replace('4, distance', '4,\n  distance') +
-      '\nappearance(copies[1], color = "#00ffff")'
     const edit = await enterEditFlow({
       operation,
       code,
-      ast: assertParse(code, world.instance),
-      artifactGraph: new Map(),
+      artifactGraph,
       rustContext: world.rustContext,
     })
     if (isErr(edit)) {
@@ -751,7 +746,6 @@ copies = patternLinear3d(body, useOriginal = keepOriginal, instances = 3, distan
         const edit = await enterEditFlow({
           operation,
           code,
-          ast,
           artifactGraph,
           rustContext,
         })
@@ -823,7 +817,6 @@ ${name}(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }
         )
         if (!operation) throw new Error('Missing treatment operation')
         const edit = await enterEditFlow({
-          ast,
           operation,
           code,
           artifactGraph,
@@ -929,7 +922,6 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
         const edit = await enterEditFlow({
           operation,
           code,
-          ast,
           artifactGraph,
           rustContext,
         })
@@ -959,39 +951,38 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     )
 
     it.each(['fillet', 'chamfer'])(
-      'requires the original call to restore tangentChain for %s',
+      'restores the tangentChain expression and its evaluated value for %s',
       async (name) => {
-        const { instance, rustContext } =
-          await buildTheWorldAndNoEngineConnection()
+        const { rustContext } = await buildTheWorldAndNoEngineConnection()
         const dimension = name === 'fillet' ? 'radius' : 'length'
-        const call = `${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const call = `${name}(body, ${dimension} = 7, tangentChain = !chain)`
         const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${call}`
         const operation = stdlib(name)
         if (operation.type !== 'StdLibCall')
           throw new Error('Expected stdlib call')
-        operation.nodePath = await buildNodePath(code, call, instance)
+        operation.sourceRange = rangeOfText(code, call)
         operation.labeledArgs[dimension] = {
           value: { type: 'Number', value: 7, ty: { type: 'Any' } },
           sourceRange: rangeOfText(code, '7'),
         }
         const props = { operation, code, artifactGraph: new Map(), rustContext }
-        const ast = assertParse(code, instance)
         for (const value of [false, true]) {
           operation.labeledArgs.tangentChain = {
             value: { type: 'Bool', value },
-            sourceRange: rangeOfText(code, 'chain'),
+            sourceRange: rangeOfText(code, '!chain'),
           }
-          const result = await enterEditFlow({ ...props, ast })
+          const result = await enterEditFlow(props)
           if (isErr(result)) throw result
           if (result.type !== 'Find and select command')
             throw new Error('Expected edit flow')
           expect(result.data.argDefaultValues?.tangentChain).toMatchObject({
-            valueText: 'chain',
+            valueText: '!chain',
             valueCalculated: String(value),
           })
         }
+        operation.labeledArgs.tangentChain.sourceRange = defaultSourceRange()
         expect(await enterEditFlow(props)).toEqual(
-          new Error('Missing tangentChain in the current call')
+          new Error("Couldn't retrieve tangentChain argument")
         )
       }
     )
@@ -1007,14 +998,15 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     const code = `@settings(kclVersion = 3.0)
 leftHand = true
 coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg, ${arg})`
-    const ast = assertParse(code, instance)
-    const { operations } = await enginelessExecutor(ast, rustContext)
+    const { operations } = await enginelessExecutor(
+      assertParse(code, instance),
+      rustContext
+    )
     const operation = getAllOperations(operations).find(
       (op) => op.type === 'StdLibCall' && op.name === 'helix'
     )
     if (!operation) throw new Error('Missing helix operation')
     const edit = await enterEditFlow({
-      ast,
       operation,
       code,
       artifactGraph: new Map(),
@@ -1362,8 +1354,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
     })
 
     it('retrieves tagged cap profiles in the command defaults', async () => {
-      const { instance, rustContext } =
-        await buildTheWorldAndNoEngineConnection()
+      const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const call =
         'sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = 1 < 2)'
       const code = `sweep001 = ${call}`
@@ -1371,7 +1362,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
       if (operation.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
-      operation.nodePath = await buildNodePath(code, call, instance)
+      operation.sourceRange = rangeOfText(code, call)
       operation.unlabeledArg = {
         value: {
           type: 'TagIdentifier',
@@ -1421,7 +1412,6 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
       }
 
       const result = await enterEditFlow({
-        ast: assertParse(code, instance),
         operation,
         code,
         artifactGraph: toArtifactGraph([
@@ -1475,9 +1465,8 @@ profile = sketch(on = XY) {
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
 result = ${name}(body, ${arg}, global = inWorld)`
-        const ast = assertParse(code, instance)
         const { operations, artifactGraph } = await enginelessExecutor(
-          ast,
+          assertParse(code, instance),
           rustContext
         )
         const operation = getAllOperations(operations).find(
@@ -1487,7 +1476,6 @@ result = ${name}(body, ${arg}, global = inWorld)`
           throw new Error(`Missing ${name} operation`)
         }
         const edit = await enterEditFlow({
-          ast,
           operation,
           code,
           artifactGraph,
@@ -1593,7 +1581,6 @@ copies = patternCircular3d(body, axis = Z, instances = 3${center})`
       if (!operation) throw new Error('Missing circular pattern operation')
 
       const edit = await enterEditFlow({
-        ast,
         operation,
         code,
         artifactGraph,

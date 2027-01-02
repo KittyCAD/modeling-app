@@ -964,6 +964,33 @@ impl Artifact {
             _ => None,
         }
     }
+
+    /// Source reference carried by this artifact, including the owning face for walls and caps.
+    pub fn source_ref_mut(&mut self) -> Option<&mut CodeRef> {
+        match self {
+            Self::CompositeSolid(a) => Some(&mut a.code_ref),
+            Self::Plane(a) => Some(&mut a.code_ref),
+            Self::Path(a) => Some(&mut a.code_ref),
+            Self::Segment(a) => Some(&mut a.code_ref),
+            Self::PrimitiveFace(a) => Some(&mut a.code_ref),
+            Self::PrimitiveEdge(a) => Some(&mut a.code_ref),
+            Self::PlaneOfFace(a) => Some(&mut a.code_ref),
+            Self::StartSketchOnFace(a) => Some(&mut a.code_ref),
+            Self::StartSketchOnPlane(a) => Some(&mut a.code_ref),
+            Self::SketchBlock(a) => Some(&mut a.code_ref),
+            Self::SketchBlockConstraint(a) => Some(&mut a.code_ref),
+            Self::Sweep(a) => Some(&mut a.code_ref),
+            Self::EdgeCut(a) => Some(&mut a.code_ref),
+            Self::Helix(a) => Some(&mut a.code_ref),
+            Self::ImportedGeometry(a) => Some(&mut a.code_ref),
+            Self::GdtAnnotation(a) => Some(&mut a.code_ref),
+            Self::NamedView(a) => Some(&mut a.code_ref),
+            Self::Pattern(a) => Some(&mut a.code_ref),
+            Self::Wall(a) => Some(&mut a.face_code_ref),
+            Self::Cap(a) => Some(&mut a.face_code_ref),
+            Self::Solid2d(_) | Self::SweepEdge(_) | Self::EdgeCutEdge(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema, ts_rs::TS)]
@@ -1017,6 +1044,10 @@ impl ArtifactGraph {
 
     pub fn values(&self) -> impl Iterator<Item = &Artifact> {
         self.map.values()
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut Artifact> {
+        self.map.values_mut()
     }
 
     pub fn clear(&mut self) {

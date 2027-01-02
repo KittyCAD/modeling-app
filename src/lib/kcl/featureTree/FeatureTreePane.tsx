@@ -706,7 +706,18 @@ async function prepareFeatureTreeEditCommand({
   selectOperation: () => Promise<void>
   systemDeps: SystemDeps
 }) {
+  const { kclManager } = systemDeps
+  const isCurrent = (graph: typeof kclManager.artifactGraph) =>
+    !kclManager.isExecuting &&
+    kclManager.code === kclManager.lastSuccessfulCode &&
+    kclManager.artifactGraph === graph
+
+  const selectedGraph = kclManager.artifactGraph
   await selectOperation()
+  if (!isCurrent(selectedGraph))
+    return Promise.reject(
+      new Error('This feature is out of date. Render the model and try again.')
+    )
 
   let operationToEdit: Operation | undefined = operation
   if (
@@ -726,22 +737,20 @@ async function prepareFeatureTreeEditCommand({
     return
   }
 
+  const artifactGraph = kclManager.artifactGraph
   const artifactForEdit:
     | NonNullable<ReturnType<typeof getArtifactFromRange>>
     | undefined =
     operationToEdit === operation
       ? (artifact ?? undefined)
-      : getFeatureTreeArtifactForEditOperation(
-          operationToEdit,
-          systemDeps.kclManager.artifactGraph
-        )
+      : getFeatureTreeArtifactForEditOperation(operationToEdit, artifactGraph)
 
   return prepareEditCommand({
-    ast: systemDeps.kclManager.ast,
-    artifactGraph: systemDeps.kclManager.artifactGraph,
-    code: systemDeps.kclManager.code,
+    artifactGraph,
+    code: kclManager.code,
     commandBarActor,
-    activateEditSource: systemDeps.activateEditSource,
+    activateEditSource: () =>
+      isCurrent(artifactGraph) && (systemDeps.activateEditSource?.() ?? true),
     operation: operationToEdit,
     rustContext: systemDeps.rustContext,
     artifact: artifactForEdit,

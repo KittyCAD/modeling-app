@@ -80,6 +80,41 @@ pub enum Operation {
 }
 
 impl Operation {
+    /// Update the source locations of an operation and its arguments together.
+    pub fn update_source_ranges(&mut self, mut update: impl FnMut(&mut SourceRange)) {
+        let (range, caller, unlabeled, labeled) = match self {
+            Self::StdLibCall {
+                source_range,
+                stdlib_entry_source_range: entry,
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } => (source_range, entry.as_mut(), unlabeled_arg, labeled_args),
+            Self::GroupBegin {
+                source_range,
+                group:
+                    Group::FunctionCall {
+                        function_source_range,
+                        unlabeled_arg,
+                        labeled_args,
+                        ..
+                    },
+                ..
+            } => (source_range, Some(function_source_range), unlabeled_arg, labeled_args),
+            Self::VariableDeclaration { source_range, .. }
+            | Self::ModuleInstance { source_range, .. }
+            | Self::GroupBegin { source_range, .. } => return update(source_range),
+            Self::GroupEnd => return,
+        };
+        update(range);
+        if let Some(caller) = caller {
+            update(caller);
+        }
+        for arg in unlabeled.iter_mut().chain(labeled.values_mut()) {
+            update(&mut arg.source_range);
+        }
+    }
+
     /// If the variant is `StdLibCall`, set the `is_error` field.
     pub fn set_std_lib_call_is_error(&mut self, is_err: bool) {
         match self {

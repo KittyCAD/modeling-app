@@ -2,11 +2,15 @@
 
 use std::sync::Arc;
 
+use ahash::AHashMap;
 use indexmap::IndexMap;
 use itertools::EitherOrBoth;
 use itertools::Itertools;
 use kcl_api::Object;
 use kcl_api::ObjectId;
+use kcl_api::ObjectKind;
+use kcl_api::SourceRef;
+use kcl_api::artifact::Artifact;
 use kittycad_modeling_cmds::KclVersion;
 use tokio::sync::RwLock;
 
@@ -38,6 +42,7 @@ use crate::parsing::ast::types::Annotation;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::walk::Node as WalkNode;
+use crate::walk::Visitable;
 
 #[derive(Debug, Default)]
 struct CacheInner {
@@ -629,7 +634,7 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
         // Tell the CacheResult we need to check all the imports, but the main ast is the same.
         return CacheResult::CheckImportsOnly {
             reapply_settings,
-            ast: old.ast.clone(),
+            ast: new.ast.clone(),
         };
     }
 
@@ -677,6 +682,70 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
     generate_changed_program(old_ast, new_ast, reapply_settings)
 }
 
+/// Reusing the entire result keeps geometry intact. Only source locations can differ.
+pub(super) fn refresh_cached_ranges(
+    old: &Program,
+    new: &Program,
+    outcome: &mut ExecOutcome,
+    memory: &mut SketchModeState,
+) {
+    let mut moved = AHashMap::default();
+    let mut nodes: Vec<_> = old
+        .body
+        .iter()
+        .zip(&new.body)
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| (WalkNode::from(a), WalkNode::from(b)))
+        .collect();
+    while let Some((a, b)) = nodes.pop() {
+        if let (Ok(from), Ok(to)) = (SourceRange::try_from(&a), SourceRange::try_from(&b))
+            && from != to
+        {
+            moved.insert(from, to);
+        }
+        nodes.extend(a.children().into_iter().zip(b.children()));
+    }
+    if moved.is_empty() {
+        return;
+    }
+    let current = |range| moved.get(&range).copied().unwrap_or(range);
+    let update = |range: &mut SourceRange| *range = current(*range);
+    for op in outcome.operations.map.values_mut().flatten() {
+        op.update_source_ranges(update);
+    }
+    for reference in outcome.artifact_graph.values_mut().filter_map(Artifact::source_ref_mut) {
+        update(&mut reference.range);
+    }
+    for (range, _, _) in &mut outcome.var_solutions {
+        update(range);
+    }
+    for object in outcome.scene_objects.iter_mut().chain(&mut memory.scene_objects) {
+        match &mut object.source {
+            SourceRef::Simple { range, .. } => update(range),
+            SourceRef::BackTrace { ranges } => ranges.iter_mut().for_each(|(range, _)| update(range)),
+        }
+        match &mut object.kind {
+            ObjectKind::Wall(wall) => {
+                update(&mut wall.source.solid.range);
+                update(&mut wall.source.sweep.range);
+                update(&mut wall.source.segment.range);
+                if let Some(path) = &mut wall.source.path {
+                    update(&mut path.range);
+                }
+            }
+            ObjectKind::Cap(cap) => {
+                update(&mut cap.source.solid.range);
+                update(&mut cap.source.sweep.range);
+            }
+            _ => {}
+        }
+    }
+    outcome.source_range_to_object = std::mem::take(&mut outcome.source_range_to_object)
+        .into_iter()
+        .map(|(range, id)| (current(range), id))
+        .collect();
+}
+
 /// Force-generate a new CacheResult, even if one shouldn't be made. The
 /// way in which this gets invoked should always be through
 /// [get_changed_program]. This is purely to contain the logic on
@@ -690,6 +759,10 @@ pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInf
 /// Digests *must* be computed before calling this.
 fn generate_changed_program(old_ast: Node<Program>, mut new_ast: Node<Program>, reapply_settings: bool) -> CacheResult {
     if !old_ast.body.iter().zip(new_ast.body.iter()).all(|(old, new)| {
+        // Appends can execute cached functions whose bodies still carry the original ranges.
+        if new_ast.body.len() > old_ast.body.len() {
+            return old == new;
+        }
         let old_node: WalkNode = old.into();
         let new_node: WalkNode = new.into();
         old_node.digest() == new_node.digest()
