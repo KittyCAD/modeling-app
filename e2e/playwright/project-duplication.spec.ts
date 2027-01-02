@@ -34,6 +34,31 @@ const originalCode = '@settings(kclVersion = 3.0)\n// original\n'
 const editedCode = '@settings(kclVersion = 3.0)\n// edited during duplication\n'
 const originalToml = `${projectToml('Original')}\n[settings.meta]\nid = "${originalId}"\n[zookeeper."dev.zoo.dev"]\nconversation_ids = ["previous-conversation"]\n[custom]\nkeep = "yes"\n`
 
+async function attachReloadFailureDiagnostic(
+  page: Page,
+  info: TestInfo,
+  copyRoot: string
+) {
+  try {
+    const currentRoute = new URL(page.url()).hash.slice(1).split('?')[0]
+    const expectedRoute = projectRoute({ type: 'local', path: copyRoot })
+    const unexpectedError = await page.getByTestId('unexpected-error').isVisible()
+    const browserCompatibilityError = await page
+      .getByTestId('browser-compatibility-error')
+      .isVisible()
+    await info.attach('duplicate-reload-diagnostic', {
+      body: JSON.stringify({
+        routeMatchesCopy: currentRoute === expectedRoute,
+        unexpectedError,
+        browserCompatibilityError,
+      }),
+      contentType: 'application/json',
+    })
+  } catch {
+    // Diagnostics must not replace the original assertion failure.
+  }
+}
+
 async function prepare(
   source: Kind,
   destination: Kind,
@@ -500,9 +525,15 @@ for (const [source, destination] of [
       expect(await storage.readSource('main.kcl')).toBe(originalCode)
       expect(await storage.readSource('project.toml')).toBe(originalToml)
       await reloadApp(page)
-      await expect(page.locator('.cm-content').first()).toContainText(
-        '// original'
-      )
+      try {
+        await expect(page.locator('.cm-content').first()).toContainText(
+          '// original'
+        )
+      } catch (error) {
+        if (destination === 'local')
+          await attachReloadFailureDiagnostic(page, info, copy.root)
+        throw error
+      }
     }
   )
 }
