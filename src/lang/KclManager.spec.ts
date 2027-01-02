@@ -178,7 +178,7 @@ function createEmptySceneGraphDelta(): SceneGraphDelta {
   }
 }
 
-function createLiveOperation(name: string, index: number): Operation {
+function createOperation(name: string, index: number): Operation {
   return {
     type: 'VariableDeclaration',
     name,
@@ -1664,7 +1664,7 @@ describe('KclManager delayed artifact publication', () => {
   )
 })
 
-describe('KclManager live operation updates', () => {
+describe('KclManager project execution', () => {
   it('rebuilds the live sketch after a cloud snapshot instead of leaving stale handles', async () => {
     const { app } = createKclManagerTestHarness()
     const metadata = createProjectForTest('/project')
@@ -1937,69 +1937,6 @@ describe('KclManager live operation updates', () => {
       }
     }
   )
-
-  it('finishes execution when a live UI publication throws', async () => {
-    const { kclManager } = createKclManagerTestHarness()
-    const failedLiveOperation = createLiveOperation('failedLive', 0)
-    const ignoredLiveOperation = createLiveOperation('ignoredLive', 1)
-    const authoritativeOperation = createLiveOperation('authoritative', 2)
-    const finalExecState = {
-      ...kclManager.execState,
-      operations: { map: { 0: [authoritativeOperation] } },
-    }
-    let executionContinued = false
-
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {})
-    const observeOperations = vi.fn((operations: Operation[]) => {
-      if (operations.includes(failedLiveOperation)) {
-        throw new Error('live UI publication failed')
-      }
-    })
-    const stop = effect(() => {
-      observeOperations(kclManager.operationsByModule.map[0] ?? [])
-    })
-
-    kclManager.engineCommandManager.started = true
-    vi.spyOn(kclManager.rustContext, 'execute').mockImplementation(
-      async (_ast, _settings, _path, callbacks) => {
-        callbacks?.onOperation({
-          moduleId: 0,
-          operation: failedLiveOperation,
-          index: 0,
-        })
-        callbacks?.onOperation({
-          moduleId: 0,
-          operation: ignoredLiveOperation,
-          index: 1,
-        })
-        executionContinued = true
-        return finalExecState
-      }
-    )
-
-    try {
-      await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
-
-      expect(executionContinued).toBe(true)
-      expect(kclManager.isExecuting).toBe(false)
-      expect(kclManager.operationsByModule).toBe(finalExecState.operations)
-      expect(observeOperations).toHaveBeenCalledWith([failedLiveOperation])
-      expect(observeOperations).not.toHaveBeenCalledWith(
-        expect.arrayContaining([ignoredLiveOperation])
-      )
-      expect(observeOperations).toHaveBeenLastCalledWith([
-        authoritativeOperation,
-      ])
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Live operation updates failed')
-      )
-    } finally {
-      stop()
-      consoleErrorSpy.mockRestore()
-    }
-  })
 })
 
 describe('KclManager resolved views', () => {
@@ -2018,20 +1955,6 @@ describe('KclManager resolved views', () => {
     )
     ;({ kclManager } = createKclManagerTestHarness())
     nativeContext = await allocated.promise
-    // Execution clones carry callbacks; forward outcome stubs to those real instances.
-    const clone = nativeContext.cloneWithExecuteCallbacks.bind(nativeContext)
-    vi.spyOn(nativeContext, 'cloneWithExecuteCallbacks').mockImplementation(
-      (...args) => {
-        const context = clone(...args)
-        vi.spyOn(context, 'execute').mockImplementation((...executeArgs) =>
-          nativeContext.execute.call(context, ...executeArgs)
-        )
-        vi.spyOn(context, 'executeMock').mockImplementation((...executeArgs) =>
-          nativeContext.executeMock.call(context, ...executeArgs)
-        )
-        return context
-      }
-    )
     kclManager.engineCommandManager.started = true
     vi.spyOn(
       kclManager.rustContext,
@@ -2552,7 +2475,7 @@ describe('KclManager sketch outcomes', () => {
 describe('KclManager file switching', () => {
   it('clears previous-file operations and artifacts while the next file executes', () => {
     const { kclManager } = createKclManagerTestHarness()
-    const previousOperation = createLiveOperation('previousFileOperation', 0)
+    const previousOperation = createOperation('previousFileOperation', 0)
     const previousArtifactGraph = createArtifactGraphWithPreviousFileEntry()
     const previousExecState = {
       ...emptyExecState(),

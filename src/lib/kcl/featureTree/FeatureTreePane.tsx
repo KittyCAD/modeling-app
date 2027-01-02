@@ -1,3 +1,4 @@
+import type { FunctionDefinition } from '@src/lib/kcl/featureTree/functionDefinitions'
 import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import fsZds from '@src/lib/fs-zds'
 import {
@@ -21,36 +22,19 @@ import { ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useModelingContext } from '@src/hooks/useModelingContext'
-import {
-  findOperationArtifact,
-  findOperationPlaneArtifact,
-  isOffsetPlane,
-} from '@src/lang/queryAst'
+import { findOperationPlaneArtifact } from '@src/lang/queryAst'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
-import {
-  base64Decode,
-  getAllOperations,
-  ROOT_MODULE_ID,
-  type SourceRange,
-  type OperationsByModule,
-  type Program,
-} from '@src/lang/wasm'
+import { base64Decode, type Program, type SourceRange } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
 import {
-  buildOperationTree,
-  findSameVisibleStdLibOperationAfterSourceChange,
-  getOperationKey,
-  type FunctionDefinition,
-} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
-import {
+  type DisplayOperation,
   getOperationCalculatedDisplay,
   getOperationLabel,
   getOperationVariableName,
-  getHideOperations,
   onHide,
   onUnhide,
   stdLibMap,
@@ -58,11 +42,9 @@ import {
 import { projectRoute } from '@src/lib/navigation/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
-import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
+import { isOverlap, uuidv4 } from '@src/lib/utils'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
-
-export { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 
 import { useSignals } from '@preact/signals-react/runtime'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
@@ -86,6 +68,10 @@ import {
   sendSelectionEvent,
 } from '@src/lib/kcl/featureTree'
 import { buildFeatureTreeModel } from '@src/lib/kcl/featureTree/model'
+import {
+  featureTreeOperationCount,
+  type TreeRow,
+} from '@src/lib/kcl/featureTree/rows'
 import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
@@ -106,17 +92,13 @@ import { routerService } from '@src/lib/navigation/registry/contract'
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
-  isOperationSelected?: (operation: Operation | FunctionDefinition) => boolean
+  isOperationSelected?: (
+    operation: DisplayOperation | FunctionDefinition
+  ) => boolean
   openModeling?: () => void
 }
 
 type Singletons = ReturnType<typeof useSingletons>
-type StdLibCallOperation = Extract<
-  Operation,
-  {
-    type: 'StdLibCall'
-  }
->
 export type SystemDeps = Pick<Singletons, 'kclManager'> & {
   activateEditSource?: () => boolean
   commandBarActor: CommandBarActorType
@@ -125,13 +107,6 @@ export type SystemDeps = Pick<Singletons, 'kclManager'> & {
   rustContext: RustContext
 }
 
-// IMPORTANT: Edit after auto-fix is only correct if auto-fix doesn't change the
-// operations. The migration can change the KCL, and we need to choose the
-// correct operation to edit.
-// `findSameVisibleStdLibOperationAfterSourceChange()` uses a heuristic, but it
-// may fail since operations don't have an identity that persists across
-// executions. Currently, we don't change the operations in an auto-fix, but
-// this seems brittle.
 const Z0006_AUTO_FIX_BEFORE_EDIT_OPERATION_NAMES = new Set([
   'fillet',
   'chamfer',
@@ -316,10 +291,11 @@ export const FeatureTreePaneContents = memo(() => {
   return (
     <FeatureTreeContents
       program={
-        hasParseErrors ? kclManager.lastGoodAst : kclManager.astSignal.value
+        model.readOnly
+          ? kclManager.lastSuccessfulAstSignal.value
+          : kclManager.astSignal.value
       }
       model={model}
-      operations={operations}
       running={running}
       hasParseErrors={hasParseErrors}
       hasUnrenderedChanges={hasUnrenderedChanges}
@@ -345,8 +321,6 @@ export const FeatureTreePaneContents = memo(() => {
         executionService ? () => executionService.executeCode() : undefined
       }
       renderHotkey={unrenderedExecuteHotkeyLabel}
-      liveActiveModuleId={kclManager.liveActiveModuleId}
-      liveLatestOperationKey={kclManager.liveLatestOperationKey}
       rowHost={rowHost}
       systemDeps={systemDeps}
       modelingActor={modelingActor}
@@ -362,7 +336,6 @@ export const FeatureTreePaneContents = memo(() => {
 export interface FeatureTreeContentProps {
   program?: Program | null
   model: ReturnType<typeof buildFeatureTreeModel>
-  operations: OperationsByModule
   running: boolean
   hasParseErrors: boolean
   hasUnrenderedChanges: boolean
@@ -372,8 +345,6 @@ export interface FeatureTreeContentProps {
   quickFix?: { name: string; run: () => void }
   renderModel?: () => Promise<void>
   renderHotkey?: string
-  liveActiveModuleId?: number | null
-  liveLatestOperationKey: string | null
   rowHost: FeatureTreeRowHost
   systemDeps: SystemDeps
   modelingActor: ReturnType<typeof useModelingContext>['actor']
@@ -387,7 +358,6 @@ export interface FeatureTreeContentProps {
 export function FeatureTreeContents({
   program,
   model,
-  operations,
   running,
   hasParseErrors,
   hasUnrenderedChanges,
@@ -397,8 +367,6 @@ export function FeatureTreeContents({
   quickFix,
   renderModel,
   renderHotkey,
-  liveActiveModuleId,
-  liveLatestOperationKey,
   rowHost,
   systemDeps,
   modelingActor,
@@ -409,21 +377,11 @@ export function FeatureTreeContents({
   editorSelection,
 }: FeatureTreeContentProps) {
   const sketchNoFace = modelingState.matches('Sketch no face')
-  const hasReference = useMemo(
-    () =>
-      hasParseErrors &&
-      buildOperationTree(model.operations, ROOT_MODULE_ID, program).length > 0,
-    [hasParseErrors, model.operations, program]
-  )
-  const visibilityOperations = useMemo(
-    () => getHideOperations(getAllOperations(operations)),
-    [operations]
-  )
-
   return (
     <div className="relative">
       <section
         data-testid="feature-tree-scroller"
+        aria-busy={running}
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>
@@ -437,7 +395,7 @@ export function FeatureTreeContents({
             state={modelingState}
             send={modelingSend}
             openModeling={rowHost.openModeling}
-            disabled={disablePlanes}
+            disabled={running || disablePlanes}
           />
           {hasUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border b-4">
@@ -465,7 +423,7 @@ export function FeatureTreeContents({
           )}
           {hasParseErrors && (
             <ParseFailureNotice
-              hasReference={hasReference}
+              hasReference={featureTreeOperationCount(model.operations) > 0}
               message={parseMessage}
               showError={showError}
               quickFix={quickFix}
@@ -485,10 +443,10 @@ export function FeatureTreeContents({
               />
             )}
             code={model.code}
-            liveActiveModuleId={liveActiveModuleId}
             renderRow={(row) => (
               <OperationItem
                 {...row}
+                program={program}
                 rowHost={rowHost}
                 code={model.code}
                 isStaleReference={model.readOnly}
@@ -497,9 +455,7 @@ export function FeatureTreeContents({
                 modelingActor={modelingActor}
                 engineCommandManager={engineCommandManager}
                 onSelect={selectOperation}
-                visibilityOperations={visibilityOperations}
                 editorSelection={editorSelection}
-                liveLatestOperationKey={liveLatestOperationKey}
               />
             )}
           />
@@ -615,8 +571,8 @@ export function VariableTooltipContents({
   )
 }
 
-interface OperationProps {
-  item: Operation
+interface OperationProps extends TreeRow {
+  program?: Program | null
   rowHost: FeatureTreeRowHost
   code: string
   isStaleReference?: boolean
@@ -625,16 +581,7 @@ interface OperationProps {
   engineCommandManager: ConnectionManager
   modelingActor: ReturnType<typeof useModelingContext>['actor']
   onSelect: (sourceRange: SourceRange) => void
-  visibilityOperations: Operation[]
   editorSelection: EditorSelection
-  size?: 'default' | 'sm'
-  isModuleOwned?: boolean
-  /** During live execution, the module that received the latest operation. */
-  liveActiveModuleId?: number | null
-  /** During live execution, the operation that was most recently added. */
-  liveLatestOperationKey: string | null
-  /** When set, this item is a deduplicated module reference; clicking scrolls to the expanded branch. */
-  referenceModuleId?: number
 }
 
 export function getFeatureTreeSketchSelectionContext({
@@ -644,53 +591,6 @@ export function getFeatureTreeSketchSelectionContext({
   return {
     sketchNoFace: modelingSnapshot.matches('Sketch no face'),
   }
-}
-
-function getFeatureTreeArtifactForEditOperation(
-  operation: Operation,
-  artifactGraph: SystemDeps['kclManager']['artifactGraph']
-) {
-  if (
-    'sourceRange' in operation &&
-    operation.sourceRange != null &&
-    isArray(operation.sourceRange) &&
-    operation.sourceRange.length >= 2
-  ) {
-    const sourceRange = operation.sourceRange
-    const artifact = getArtifactFromRange(
-      [sourceRange[0], sourceRange[1], sourceRange[2] ?? 0],
-      artifactGraph
-    )
-    if (artifact) return artifact
-  }
-
-  if (operation.type === 'StdLibCall') {
-    return findOperationArtifact(operation, artifactGraph) ?? undefined
-  }
-
-  return undefined
-}
-
-async function applyZ0006FixAndReselectFeatureTreeOperation({
-  operation,
-  systemDeps,
-}: {
-  operation: StdLibCallOperation
-  systemDeps: SystemDeps
-}): Promise<StdLibCallOperation | undefined> {
-  const beforeOperations = getAllOperations(
-    systemDeps.kclManager.lastSuccessfulOperations
-  )
-  const applied = await systemDeps.kclManager.applyZ0006FixBeforeEdit()
-  if (!applied) return operation
-
-  return findSameVisibleStdLibOperationAfterSourceChange({
-    operation,
-    beforeOperations,
-    afterOperations: getAllOperations(
-      systemDeps.kclManager.lastSuccessfulOperations
-    ),
-  })
 }
 
 async function prepareFeatureTreeEditCommand({
@@ -708,33 +608,19 @@ async function prepareFeatureTreeEditCommand({
 }) {
   await selectOperation()
 
-  let operationToEdit: Operation | undefined = operation
-  if (
-    operation.type === 'StdLibCall' &&
-    supportsZ0006AutoFixBeforeFeatureTreeEdit(operation)
-  ) {
-    operationToEdit = await applyZ0006FixAndReselectFeatureTreeOperation({
-      operation,
-      systemDeps,
-    })
+  if (supportsZ0006AutoFixBeforeFeatureTreeEdit(operation)) {
+    const { kclManager } = systemDeps
+    const originalCode = kclManager.code
+    const applied = await kclManager.applyZ0006FixBeforeEdit()
+    // Row IDs belong to one execution. Don't reuse the old operation after a rewrite.
+    if (applied) {
+      toast('Updated KCL edge references. Edit the feature again to continue.')
+      return
+    }
+    if (kclManager.code !== originalCode) {
+      return
+    }
   }
-
-  if (!operationToEdit) {
-    toast.error(
-      'Could not safely reselect operation after automatic migration. Please try again.'
-    )
-    return
-  }
-
-  const artifactForEdit:
-    | NonNullable<ReturnType<typeof getArtifactFromRange>>
-    | undefined =
-    operationToEdit === operation
-      ? (artifact ?? undefined)
-      : getFeatureTreeArtifactForEditOperation(
-          operationToEdit,
-          systemDeps.kclManager.artifactGraph
-        )
 
   return prepareEditCommand({
     ast: systemDeps.kclManager.ast,
@@ -742,9 +628,9 @@ async function prepareFeatureTreeEditCommand({
     code: systemDeps.kclManager.code,
     commandBarActor,
     activateEditSource: systemDeps.activateEditSource,
-    operation: operationToEdit,
+    operation,
     rustContext: systemDeps.rustContext,
-    artifact: artifactForEdit,
+    artifact: artifact ?? undefined,
   })
 }
 
@@ -754,6 +640,8 @@ async function prepareFeatureTreeEditCommand({
  */
 export const OperationItem = ({
   item,
+  program,
+  getOperation,
   rowHost,
   code,
   isStaleReference = false,
@@ -765,24 +653,21 @@ export const OperationItem = ({
   size,
   isModuleOwned = false,
   referenceModuleId,
-  visibilityOperations,
+  reader,
   editorSelection,
-  liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
   const { kclManager, commandBarActor } = systemDeps
   const { fileOperations, revealSource } = rowHost
   const diagnostics = kclManager.diagnosticsSignal.value
-  const liveAst = kclManager.astSignal.value
-  const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const name = getOperationLabel(item)
   // Imported rows cannot select text in the active file.
   const sourceRange =
+    !isStaleReference &&
     !isModuleOwned &&
     'sourceRange' in item &&
-    sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
+    sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), code)
   const isEditorSelected = useMemo(() => {
     if (!sourceRange) {
       return false
@@ -793,21 +678,22 @@ export const OperationItem = ({
     })
   }, [editorSelection, sourceRange])
   const isSelected =
-    isLiveLatest || (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
+    !isStaleReference &&
+    (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])
 
   const isNamedView = item.type === 'StdLibCall' && item.name === 'view::named'
+  const offsetPlane = item.type === 'StdLibCall' && item.name === 'offsetPlane'
 
   const variableName = useMemo(() => {
     // Imported paths belong to a different AST. Only declarations carry
     // their variable name directly on the operation.
-    if (isModuleOwned && item.type !== 'VariableDeclaration') {
-      return undefined
-    }
-    return getOperationVariableName(item, ast, wasmInstance)
-  }, [item, ast, wasmInstance, isModuleOwned])
+    if (item.type === 'VariableDeclaration') return item.name
+    if (isModuleOwned || !program) return undefined
+    return getOperationVariableName(item, program, wasmInstance)
+  }, [item, program, wasmInstance, isModuleOwned])
 
   const errors = useMemo(() => {
     if (isStaleReference || isModuleOwned) {
@@ -820,8 +706,7 @@ export const OperationItem = ({
         diag.from >= toUtf16(item.sourceRange[0], code) &&
         diag.to <= toUtf16(item.sourceRange[1], code)
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [diagnostics.length, isModuleOwned, isStaleReference])
+  }, [diagnostics, item, code, isModuleOwned, isStaleReference])
 
   const selectOperation = useCallback(
     async (providedSourceRange?: SourceRange) => {
@@ -832,7 +717,7 @@ export const OperationItem = ({
         modelingActor,
       })
       if (sketchSelectionContext.sketchNoFace) {
-        if (isOffsetPlane(item)) {
+        if (offsetPlane) {
           const artifact = findOperationPlaneArtifact(
             item,
             kclManager.artifactGraph
@@ -848,7 +733,7 @@ export const OperationItem = ({
         onSelect(sourceRangeFromRust(item.sourceRange))
       }
     },
-    [isModuleOwned, modelingActor, onSelect, item, kclManager]
+    [isModuleOwned, modelingActor, onSelect, item, kclManager, offsetPlane]
   )
 
   const viewOperationSource = useCallback(
@@ -898,8 +783,10 @@ export const OperationItem = ({
         return
       }
 
+      const operation = getOperation()
+      if (!operation) return
       prepareFeatureTreeEditCommand({
-        operation: item,
+        operation,
         artifact,
         commandBarActor,
         selectOperation,
@@ -915,6 +802,7 @@ export const OperationItem = ({
   }, [
     isModuleOwned,
     item,
+    getOperation,
     modelingActor,
     commandBarActor,
     selectOperation,
@@ -1015,7 +903,7 @@ export const OperationItem = ({
     if (isModuleOwned) {
       return
     }
-    if (isOffsetPlane(item)) {
+    if (offsetPlane) {
       const artifact = findOperationPlaneArtifact(
         item,
         kclManager.artifactGraph
@@ -1034,7 +922,9 @@ export const OperationItem = ({
 
   function canExportDxf(
     item: Operation
-  ): item is Parameters<typeof exportSketchToDxf>[0] {
+  ): item is Parameters<typeof exportSketchToDxf>[0]
+  function canExportDxf(item: DisplayOperation): boolean
+  function canExportDxf(item: DisplayOperation) {
     return (
       (item.type === 'StdLibCall' &&
         (item.name === 'startSketchOn' || item.name === 'subtract2d')) ||
@@ -1043,10 +933,11 @@ export const OperationItem = ({
   }
 
   function exportDxf() {
-    if (!canExportDxf(item)) {
+    const operation = getOperation()
+    if (!operation || !canExportDxf(operation)) {
       return
     }
-    exportSketchToDxf(item, {
+    exportSketchToDxf(operation, {
       fileOperations,
       engineCommandManager,
       kclManager,
@@ -1094,6 +985,8 @@ export const OperationItem = ({
                     return
                   }
                   const [start, , moduleId] = item.group.functionSourceRange
+                  // For some reason, the cursor goes to the end of the source
+                  // range we select.  So set the end equal to the beginning.
                   viewOperationSource([start, start, moduleId]).catch(
                     reportRejection
                   )
@@ -1103,7 +996,7 @@ export const OperationItem = ({
               </ContextMenuItem>,
             ]
           : []),
-        ...(isOffsetPlane(item)
+        ...(offsetPlane
           ? [
               <ContextMenuItem onClick={startSketchOnOffsetPlane}>
                 Start Sketch
@@ -1219,19 +1112,20 @@ export const OperationItem = ({
       ]
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [item, isModuleOwned, isStaleReference, viewOperationSource]
+    [item, getOperation, isModuleOwned, isStaleReference, viewOperationSource]
   )
 
-  const enabled = (!sketchNoFace || isOffsetPlane(item)) && !isStaleReference
+  const enabled = (!sketchNoFace || offsetPlane) && !isStaleReference
 
   // Imported rows never show an active-file visibility toggle.
-  const visibilityState: FeatureTreeVisibilityState = isModuleOwned
-    ? { canToggleVisibility: false }
-    : resolveFeatureTreeVisibility({
-        item,
-        operations: visibilityOperations,
-        artifactGraph: kclManager.artifactGraph,
-      })
+  const visibilityState: FeatureTreeVisibilityState =
+    isModuleOwned || isStaleReference
+      ? { canToggleVisibility: false }
+      : resolveFeatureTreeVisibility({
+          item,
+          reader,
+          artifactGraph: kclManager.artifactGraph,
+        })
 
   return (
     <OperationRow
@@ -1286,19 +1180,21 @@ export const OperationItem = ({
         !isModuleOwned &&
         visibilityState.canToggleVisibility
           ? {
-              visible: visibilityState.hideOperation === undefined,
+              visible: visibilityState.getHideOperation === undefined,
               onVisibilityChange: () => {
                 selectOperation()
                   .then(() => {
-                    if (visibilityState.hideOperation === undefined) {
+                    if (visibilityState.getHideOperation === undefined) {
                       onHide({
                         ast: kclManager.ast,
                         artifactGraph: kclManager.artifactGraph,
                         modelingActor,
                       })
                     } else if (visibilityState.targetArtifact !== undefined) {
+                      const hideOperation = visibilityState.getHideOperation()
+                      if (!hideOperation) return
                       onUnhide({
-                        hideOperation: visibilityState.hideOperation,
+                        hideOperation,
                         targetArtifact: visibilityState.targetArtifact,
                         kclManager,
                       })

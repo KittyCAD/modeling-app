@@ -1,0 +1,1039 @@
+//! Rust determines which operations appear, their order and how they are grouped.
+//! React controls presentation and expansion.
+
+use std::cell::OnceCell;
+use std::collections::HashMap;
+use std::collections::HashSet;
+
+use kcl_api::ArtifactId;
+use kcl_api::Group;
+use kcl_api::NodePath;
+use kcl_api::ObjectId;
+use kcl_api::OpKclValue;
+use kcl_api::Operation;
+use serde::Serialize;
+
+use crate::ModuleId;
+use crate::SourceRange;
+pub use crate::execution::OperationsByModule;
+
+const MIN_VARIABLE_GROUP: usize = 5;
+
+/// A slice of a parameter group between visible function definitions.
+#[derive(Serialize)]
+pub struct ParameterRun {
+    start: usize,
+    offset: usize,
+    count: usize,
+    grouped: bool,
+}
+
+/// Own one execution's history. Only build the index if a consumer queries it.
+pub struct FeatureTreeReader {
+    history: OperationsByModule,
+    tree: OnceCell<FeatureTree>,
+    hides: OnceCell<HashMap<ArtifactId, OperationRef>>,
+}
+
+impl FeatureTreeReader {
+    pub fn new(history: OperationsByModule) -> Self {
+        Self {
+            history,
+            tree: OnceCell::new(),
+            hides: OnceCell::new(),
+        }
+    }
+
+    /// Count all recorded operations across modules before filtering or grouping.
+    pub fn operation_count(&self) -> usize {
+        self.history.count()
+    }
+
+    fn tree(&self) -> &FeatureTree {
+        self.tree
+            .get_or_init(|| FeatureTree::build(&self.history, ModuleId::default()))
+    }
+
+    fn rows(&self, ids: &[FeatureTreeNodeId]) -> Vec<FeatureTreeRow<'_>> {
+        let tree = self.tree();
+        ids.iter().filter_map(|&id| tree.row(&self.history, id)).collect()
+    }
+
+    pub fn roots(&self) -> Vec<FeatureTreeRow<'_>> {
+        self.rows(&self.tree().roots)
+    }
+
+    pub fn children(&self, id: FeatureTreeNodeId) -> Vec<FeatureTreeRow<'_>> {
+        self.child_rows(id, 0, None)
+    }
+
+    pub fn child_rows(&self, id: FeatureTreeNodeId, offset: usize, count: Option<usize>) -> Vec<FeatureTreeRow<'_>> {
+        match self.tree().nodes.get(id.0).map(|node| &node.kind) {
+            Some(
+                FeatureTreeNodeType::VariableGroup { children }
+                | FeatureTreeNodeType::ModuleInstance { children, .. }
+                | FeatureTreeNodeType::SketchBlock { children, .. },
+            ) => {
+                let children = children.get(offset..).unwrap_or_default();
+                self.rows(&children[..count.unwrap_or(children.len()).min(children.len())])
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Only return boundaries. The caller fetches values for expanded runs or standalone rows.
+    pub fn parameter_runs(&self, id: FeatureTreeNodeId, definitions: &[u32]) -> Vec<ParameterRun> {
+        let Some(FeatureTreeNodeType::VariableGroup { children }) = self.tree().nodes.get(id.0).map(|node| &node.kind)
+        else {
+            return Vec::new();
+        };
+        let mut runs: Vec<ParameterRun> = Vec::new();
+        let mut definitions = definitions.iter().peekable();
+        for (offset, &child) in children.iter().enumerate() {
+            let Some(Operation::VariableDeclaration { source_range, .. }) = self.operation(child) else {
+                continue;
+            };
+            let start = source_range.start();
+            let mut split = false;
+            while definitions.next_if(|&&position| (position as usize) < start).is_some() {
+                split = true;
+            }
+            if !split && let Some(run) = runs.last_mut() {
+                run.count += 1;
+                run.grouped = run.count >= MIN_VARIABLE_GROUP;
+            } else {
+                runs.push(ParameterRun {
+                    start,
+                    offset,
+                    count: 1,
+                    grouped: false,
+                });
+            }
+        }
+        runs
+    }
+
+    pub fn operation(&self, id: FeatureTreeNodeId) -> Option<&Operation> {
+        self.tree().nodes.get(id.0)?.operation(&self.history)
+    }
+
+    /// First matching call in raw history, including hidden groups and imports.
+    pub fn hide_operation(&self, id: ArtifactId) -> Option<&Operation> {
+        let hides = self.hides.get_or_init(|| {
+            let mut hides = HashMap::new();
+            // Match Object.values on numeric module keys regardless of insertion order.
+            let mut modules: Vec<_> = self.history.map.iter().collect();
+            modules.sort_unstable_by_key(|&(&id, _)| id);
+            for (&module_id, operations) in modules {
+                for (index, operation) in operations.iter().enumerate() {
+                    crate::execution::visit_hide_ids(operation, |id| {
+                        hides.entry(id).or_insert(OperationRef { module_id, index });
+                    });
+                }
+            }
+            hides
+        });
+        let position = hides.get(&id)?;
+        self.history.map.get(&position.module_id)?.get(position.index)
+    }
+}
+
+/// An ordered index over one execution's `execution::OperationsByModule`.
+/// The reader keeps the original history alongside the tree, in its original order.
+/// Only individual rows cross the language boundary.
+#[derive(Debug, Default)]
+pub struct FeatureTree {
+    pub roots: Vec<FeatureTreeNodeId>,
+    pub nodes: Vec<FeatureTreeNode>,
+}
+
+/// Index in this tree's `nodes`. Repeated executions of the same source range
+/// have distinct row IDs. IDs are not stable across trees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FeatureTreeNodeId(pub usize);
+
+/// A position in `operations.map[&module_id][index]` before filtering or grouping.
+/// For a module instance, `module_id` identifies the containing operation list,
+/// not the module being instantiated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OperationRef {
+    pub module_id: ModuleId,
+    pub index: usize,
+}
+
+/// Top-level operations in one module, before grouping variables or expanding imports.
+/// Keep offsets into the original history even when most of it is inside function calls.
+pub fn visible_operations(module_id: ModuleId, operations: &[Operation]) -> impl Iterator<Item = OperationRef> + '_ {
+    visible_rows(module_id, operations).map(|(operation, _)| operation)
+}
+
+/// Keep the matching end of each complete sketch so its rows can be read by
+/// position, even when multiple executions have identical source ranges.
+fn visible_rows(
+    module_id: ModuleId,
+    operations: &[Operation],
+) -> impl Iterator<Item = (OperationRef, Option<usize>)> + '_ {
+    let mut history = operations.iter().enumerate();
+    std::iter::from_fn(move || {
+        loop {
+            let (index, operation) = history.next()?;
+            let row = OperationRef { module_id, index };
+            match operation {
+                Operation::GroupBegin { group, .. } => {
+                    let mut depth = 1usize;
+                    let end = history.find_map(|(i, op)| {
+                        match op {
+                            Operation::GroupBegin { .. } => depth += 1,
+                            Operation::GroupEnd => depth -= 1,
+                            _ => {}
+                        }
+                        (depth == 0).then_some(i)
+                    });
+                    match group {
+                        Group::SketchBlock { .. } => return Some((row, end)),
+                        // A missing end can mean execution failed inside the call. Keep that row.
+                        Group::FunctionCall { .. } if end == Some(index + 1) => continue,
+                        Group::FunctionCall { .. } => {}
+                    }
+                }
+                Operation::GroupEnd => continue,
+                Operation::StdLibCall { name, .. } if name == "hide" => continue,
+                _ => {}
+            }
+            return Some((row, None));
+        }
+    })
+}
+
+impl FeatureTree {
+    /// Project one row against the history used to build this tree.
+    pub fn row<'a>(&'a self, history: &'a OperationsByModule, id: FeatureTreeNodeId) -> Option<FeatureTreeRow<'a>> {
+        let node = self.nodes.get(id.0)?;
+        let metadata = match node.kind {
+            FeatureTreeNodeType::VariableGroup { .. } => None,
+            _ => Some(FeatureTreeMetadata::from_operation(node.operation(history)?)?),
+        };
+        Some(FeatureTreeRow { node, metadata })
+    }
+
+    /// Expand visible imports depth first, then recover imports hidden by grouping
+    /// or recorded in modules that weren't reachable from the selected root.
+    pub fn build(history: &OperationsByModule, root: ModuleId) -> Self {
+        let mut builder = Builder::default();
+        builder.tree.roots = builder.expand(history, root, None);
+
+        // Object.values enumerates numeric module keys in ascending order, unlike IndexMap.
+        let mut modules: Vec<_> = history.map.iter().collect();
+        modules.sort_unstable_by_key(|&(&id, _)| id);
+        for (&module_id, operations) in modules {
+            for (index, op) in operations.iter().enumerate() {
+                let Operation::ModuleInstance {
+                    module_id: target,
+                    source_range,
+                    ..
+                } = op
+                else {
+                    continue;
+                };
+                if builder.expanded.contains(target) || !builder.displayed.insert((*target, *source_range)) {
+                    continue;
+                }
+                // Like the selected root, a recovered root does not itself claim its target.
+                let children = builder.expand(history, *target, Some(source_range.module_id()));
+                let id = builder.tree.push(FeatureTreeNodeType::ModuleInstance {
+                    operation: OperationRef { module_id, index },
+                    children,
+                });
+                builder.tree.roots.push(id);
+            }
+        }
+        builder.tree
+    }
+
+    /// Build one module's rows, leaving module instances as ordinary operations.
+    pub fn for_module(module_id: ModuleId, operations: &[Operation]) -> Self {
+        let mut builder = Builder::default();
+        builder.tree.roots = builder.append_module(module_id, operations);
+        builder.tree
+    }
+
+    fn push(&mut self, kind: FeatureTreeNodeType) -> FeatureTreeNodeId {
+        let id = FeatureTreeNodeId(self.nodes.len());
+        self.nodes.push(FeatureTreeNode { id, kind });
+        id
+    }
+}
+
+#[derive(Default)]
+struct Builder {
+    tree: FeatureTree,
+    expanded: HashSet<ModuleId>,
+    displayed: HashSet<(ModuleId, SourceRange)>,
+    pending: Vec<(FeatureTreeNodeId, OperationRef, ModuleId)>,
+}
+
+impl FeatureTreeNode {
+    fn operation<'a>(&self, history: &'a OperationsByModule) -> Option<&'a Operation> {
+        let location = match self.kind {
+            FeatureTreeNodeType::VariableGroup { .. } => return None,
+            FeatureTreeNodeType::Operation { operation }
+            | FeatureTreeNodeType::ModuleInstance { operation, .. }
+            | FeatureTreeNodeType::ModuleReference { operation }
+            | FeatureTreeNodeType::SketchBlock { begin: operation, .. } => operation,
+        };
+        history.get(&location.module_id)?.get(location.index)
+    }
+}
+
+impl Builder {
+    fn expand(
+        &mut self,
+        history: &OperationsByModule,
+        root: ModuleId,
+        source: Option<ModuleId>,
+    ) -> Vec<FeatureTreeNodeId> {
+        if source == Some(root) {
+            return Vec::new();
+        }
+        let roots = self.append_module(root, history.get(&root).map_or(&[], Vec::as_slice));
+        while let Some((id, operation, target)) = self.pending.pop() {
+            self.tree.nodes[id.0].kind = if self.expanded.insert(target) {
+                // All other ancestors were claimed before descent. A first edge back
+                // to the root or recovery source owns an empty branch, not a reference.
+                let children = if target == root || Some(target) == source {
+                    Vec::new()
+                } else {
+                    self.append_module(target, history.get(&target).map_or(&[], Vec::as_slice))
+                };
+                FeatureTreeNodeType::ModuleInstance { operation, children }
+            } else {
+                FeatureTreeNodeType::ModuleReference { operation }
+            };
+        }
+        roots
+    }
+
+    fn append_module(&mut self, module_id: ModuleId, operations: &[Operation]) -> Vec<FeatureTreeNodeId> {
+        let tree = &mut self.tree;
+        let mut roots = Vec::new();
+        let pending_start = self.pending.len();
+        let mut rows = visible_rows(module_id, operations).peekable();
+        let is_variable = |row: OperationRef| matches!(operations[row.index], Operation::VariableDeclaration { .. });
+        while let Some((operation, sketch_end)) = rows.next() {
+            let kind = if is_variable(operation) {
+                // Write leaves directly into the arena. Only allocate a child list for a full group.
+                let start = tree.nodes.len();
+                tree.push(FeatureTreeNodeType::Operation { operation });
+                while let Some((operation, _)) = rows.next_if(|(row, _)| is_variable(*row)) {
+                    tree.push(FeatureTreeNodeType::Operation { operation });
+                }
+                let ids = (start..tree.nodes.len()).map(FeatureTreeNodeId);
+                if ids.len() < MIN_VARIABLE_GROUP {
+                    roots.extend(ids);
+                    continue;
+                }
+                FeatureTreeNodeType::VariableGroup {
+                    children: ids.collect(),
+                }
+            } else if let Some(end) = sketch_end.filter(|&end| end > operation.index + 1) {
+                // Sketch contents are flat, including nested calls and their bodies.
+                let children = (operation.index + 1..end)
+                    .filter(|&index| !matches!(operations[index], Operation::GroupEnd))
+                    .map(|index| {
+                        if let Operation::ModuleInstance {
+                            module_id,
+                            source_range,
+                            ..
+                        } = &operations[index]
+                        {
+                            self.displayed.insert((*module_id, *source_range));
+                        }
+                        tree.push(FeatureTreeNodeType::Operation {
+                            operation: OperationRef { module_id, index },
+                        })
+                    })
+                    .collect();
+                FeatureTreeNodeType::SketchBlock {
+                    begin: operation,
+                    children,
+                }
+            } else {
+                FeatureTreeNodeType::Operation { operation }
+            };
+            let id = tree.push(kind);
+            if let Operation::ModuleInstance {
+                module_id,
+                source_range,
+                ..
+            } = &operations[operation.index]
+            {
+                self.displayed.insert((*module_id, *source_range));
+                self.pending.push((id, operation, *module_id));
+            }
+            roots.push(id);
+        }
+        // Pop this module's first import before its siblings or its parent's remaining imports.
+        self.pending[pending_start..].reverse();
+        roots
+    }
+}
+
+/// One row. Child IDs and operation locations stay in Rust for on-demand lookup.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FeatureTreeNode {
+    pub id: FeatureTreeNodeId,
+    #[serde(flatten)]
+    pub kind: FeatureTreeNodeType,
+}
+
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+#[serde(tag = "type")]
+pub enum FeatureTreeNodeType {
+    Operation {
+        #[serde(skip)]
+        operation: OperationRef,
+    },
+    /// Synthetic group with no operation of its own.
+    VariableGroup {
+        #[serde(rename = "childCount", serialize_with = "child_count")]
+        #[ts(type = "number")]
+        children: Vec<FeatureTreeNodeId>,
+    },
+    SketchBlock {
+        #[serde(skip)]
+        begin: OperationRef,
+        #[serde(rename = "childCount", serialize_with = "child_count")]
+        #[ts(type = "number")]
+        children: Vec<FeatureTreeNodeId>,
+    },
+    /// The occurrence that owns the module's children, even if empty.
+    ModuleInstance {
+        #[serde(skip)]
+        operation: OperationRef,
+        #[serde(rename = "childCount", serialize_with = "child_count")]
+        #[ts(type = "number")]
+        children: Vec<FeatureTreeNodeId>,
+    },
+    /// A leaf referring to a module already expanded elsewhere in the tree.
+    ModuleReference {
+        #[serde(skip)]
+        operation: OperationRef,
+    },
+}
+
+fn child_count<S: serde::Serializer>(children: &[FeatureTreeNodeId], serializer: S) -> Result<S::Ok, S::Error> {
+    children.len().serialize(serializer)
+}
+
+/// Tree structure and operation semantics are independent: an empty sketch or
+/// an import inside a sketch can be an ordinary leaf. Only synthetic variable
+/// groups have null metadata.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct FeatureTreeRow<'a> {
+    pub node: &'a FeatureTreeNode,
+    pub metadata: Option<FeatureTreeMetadata<'a>>,
+}
+
+/// Node paths let the active editor resolve assignment names and import aliases.
+/// `nameSourceRange` identifies the name expression for a datum or named view.
+/// Variable values are limited to the scalar parameters recorded by the executor.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub enum FeatureTreeMetadata<'a> {
+    StdLibCall {
+        name: &'a str,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+        is_error: bool,
+        name_source_range: Option<SourceRange>,
+        view_name: Option<&'a str>,
+    },
+    VariableDeclaration {
+        name: &'a str,
+        source_range: SourceRange,
+        value: Option<&'a OpKclValue>,
+    },
+    FunctionCall {
+        name: Option<&'a str>,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+        function_source_range: SourceRange,
+    },
+    SketchBlock {
+        sketch_id: ObjectId,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+    },
+    ModuleInstance {
+        name: &'a str,
+        module_id: ModuleId,
+        glob: bool,
+        source_range: SourceRange,
+        node_path: &'a NodePath,
+    },
+}
+
+impl<'a> FeatureTreeMetadata<'a> {
+    fn from_operation(op: &'a Operation) -> Option<Self> {
+        Some(match op {
+            Operation::StdLibCall {
+                name,
+                source_range,
+                node_path,
+                is_error,
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } => {
+                let (name_source_range, view_name) = match name.as_str() {
+                    "gdt::datum" => (labeled_args.get("name").map(|arg| arg.source_range()), None),
+                    "view::named" => match unlabeled_arg {
+                        Some(arg) if let OpKclValue::String { value } = arg.value() => {
+                            (Some(arg.source_range()), Some(value.as_str()))
+                        }
+                        _ => (None, None),
+                    },
+                    _ => (None, None),
+                };
+                Self::StdLibCall {
+                    name,
+                    source_range: *source_range,
+                    node_path,
+                    is_error: *is_error,
+                    name_source_range,
+                    view_name,
+                }
+            }
+            Operation::VariableDeclaration {
+                name,
+                source_range,
+                value,
+                ..
+            } => Self::VariableDeclaration {
+                name,
+                source_range: *source_range,
+                value: match value {
+                    OpKclValue::Bool { .. }
+                    | OpKclValue::Number { .. }
+                    | OpKclValue::String { .. }
+                    | OpKclValue::Enum { .. } => Some(value),
+                    _ => None,
+                },
+            },
+            Operation::GroupBegin {
+                group,
+                source_range,
+                node_path,
+            } => match group {
+                Group::FunctionCall {
+                    name,
+                    function_source_range,
+                    ..
+                } => Self::FunctionCall {
+                    name: name.as_deref(),
+                    source_range: *source_range,
+                    node_path,
+                    function_source_range: *function_source_range,
+                },
+                Group::SketchBlock { sketch_id } => Self::SketchBlock {
+                    sketch_id: *sketch_id,
+                    source_range: *source_range,
+                    node_path,
+                },
+            },
+            Operation::ModuleInstance {
+                name,
+                module_id,
+                glob,
+                source_range,
+                node_path,
+            } => Self::ModuleInstance {
+                name,
+                module_id: *module_id,
+                glob: *glob,
+                source_range: *source_range,
+                node_path,
+            },
+            Operation::GroupEnd => return None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn function() -> Operation {
+        Operation::GroupBegin {
+            group: Group::FunctionCall {
+                name: None,
+                function_source_range: Default::default(),
+                unlabeled_arg: None,
+                labeled_args: Default::default(),
+            },
+            node_path: Default::default(),
+            source_range: Default::default(),
+        }
+    }
+
+    fn call(name: &str) -> Operation {
+        Operation::StdLibCall {
+            name: name.into(),
+            unlabeled_arg: None,
+            labeled_args: Default::default(),
+            node_path: Default::default(),
+            source_range: Default::default(),
+            stdlib_entry_source_range: None,
+            is_error: false,
+        }
+    }
+
+    fn variable() -> Operation {
+        Operation::VariableDeclaration {
+            name: "x".into(),
+            value: kcl_api::OpKclValue::Bool { value: true },
+            visibility: Default::default(),
+            node_path: Default::default(),
+            source_range: Default::default(),
+        }
+    }
+
+    fn sketch() -> Operation {
+        Operation::GroupBegin {
+            group: Group::SketchBlock {
+                sketch_id: kcl_api::ObjectId(1),
+            },
+            node_path: Default::default(),
+            source_range: Default::default(),
+        }
+    }
+
+    fn assert_leaves(tree: &FeatureTree, ids: &[FeatureTreeNodeId], module_id: ModuleId, indices: &[usize]) {
+        assert_eq!(ids.len(), indices.len());
+        for (&id, &index) in ids.iter().zip(indices) {
+            let node = &tree.nodes[id.0];
+            assert_eq!(node.id, id);
+            let FeatureTreeNodeType::Operation { operation } = node.kind else {
+                panic!("expected leaf, got {node:?}");
+            };
+            assert_eq!(operation, OperationRef { module_id, index });
+        }
+    }
+
+    fn import(source: usize, target: usize) -> Operation {
+        Operation::ModuleInstance {
+            name: "part".into(),
+            module_id: ModuleId::from_usize(target),
+            glob: false,
+            node_path: Default::default(),
+            source_range: [0, 10, source].into(),
+        }
+    }
+
+    fn history(modules: impl IntoIterator<Item = (usize, Vec<Operation>)>) -> OperationsByModule {
+        let mut history = OperationsByModule::default();
+        for (id, operations) in modules {
+            history.insert(ModuleId::from_usize(id), operations);
+        }
+        history
+    }
+
+    fn build(modules: impl IntoIterator<Item = (usize, Vec<Operation>)>) -> FeatureTree {
+        let tree = FeatureTree::build(&history(modules), ModuleId::default());
+        for (index, node) in tree.nodes.iter().enumerate() {
+            assert_eq!(node.id, FeatureTreeNodeId(index));
+        }
+        tree
+    }
+
+    #[test]
+    fn count_includes_hidden_calls_and_group_boundaries_without_building_indexes() {
+        let reader = FeatureTreeReader::new(history([
+            (0, vec![call("hide")]),
+            (1, vec![function(), Operation::GroupEnd]),
+        ]));
+        assert_eq!(reader.operation_count(), 3);
+        assert!(reader.tree.get().is_none());
+        assert!(reader.hides.get().is_none());
+        assert_eq!(FeatureTreeReader::new(history([])).operation_count(), 0);
+    }
+
+    #[test]
+    fn hide_lookup_uses_first_call_in_numeric_module_order_without_building_rows() {
+        let id = ArtifactId::placeholder();
+        let hide = |offset| {
+            let mut op = call("hide");
+            if let Operation::StdLibCall {
+                unlabeled_arg,
+                source_range,
+                ..
+            } = &mut op
+            {
+                *source_range = [offset, offset + 1, 0].into();
+                *unlabeled_arg = Some(kcl_api::OpArg::new(
+                    OpKclValue::Array {
+                        value: vec![OpKclValue::Helix {
+                            value: Box::new(kcl_api::OpHelix::new(id)),
+                        }],
+                    },
+                    *source_range,
+                ));
+            }
+            op
+        };
+        let reader = FeatureTreeReader::new(history([
+            (2, vec![hide(2)]),
+            (1, vec![function(), hide(1), Operation::GroupEnd, hide(3)]),
+        ]));
+        assert_eq!(reader.hide_operation(id), Some(&hide(1)));
+        assert!(reader.tree.get().is_none());
+    }
+
+    #[test]
+    fn reader_resolves_one_level_and_borrows_only_from_its_execution() {
+        let first = FeatureTreeReader::new(history([
+            (0, vec![import(0, 1), call("tail")]),
+            (1, vec![sketch(), call("line"), Operation::GroupEnd]),
+        ]));
+        let roots = first.roots();
+        assert_eq!(roots.len(), 2);
+        let module = roots[0].node.id;
+        let second = FeatureTreeReader::new(history([(0, vec![call("other")])]));
+        assert_eq!(second.roots()[0].node.id, module);
+        assert!(matches!(second.operation(module), Some(Operation::StdLibCall { name, .. }) if name == "other"));
+        assert!(matches!(
+            first.operation(module),
+            Some(Operation::ModuleInstance { .. })
+        ));
+        assert!(
+            matches!(first.operation(roots[1].node.id), Some(Operation::StdLibCall { name, .. }) if name == "tail")
+        );
+        let children = first.children(module);
+        assert_eq!(children.len(), 1);
+        let sketch = children[0].node.id;
+        assert!(matches!(first.operation(sketch), Some(Operation::GroupBegin { .. })));
+        let line = first.children(sketch)[0].node.id;
+        assert!(matches!(first.operation(line), Some(Operation::StdLibCall { name, .. }) if name == "line"));
+        assert!(first.children(line).is_empty());
+        assert!(second.children(sketch).is_empty());
+        assert!(second.operation(sketch).is_none());
+    }
+
+    #[test]
+    fn row_resolves_imports_in_the_containing_history_without_serializing_children() {
+        let history = history([
+            (0, vec![call("hide"), import(0, 2), import(0, 2)]),
+            (2, vec![variable()]),
+        ]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        let row = |id| serde_json::to_value(tree.row(&history, id).unwrap()).unwrap();
+        let owner = row(tree.roots[0]);
+        assert_eq!(
+            owner,
+            serde_json::json!({
+                "node": {"id": 0, "type": "ModuleInstance", "childCount": 1},
+                "metadata": {"type": "ModuleInstance", "name": "part", "moduleId": 2,
+                    "glob": false, "sourceRange": [0, 10, 0], "nodePath": {"steps": []}}
+            })
+        );
+        let reference = row(tree.roots[1]);
+        assert_eq!(reference["node"]["type"], "ModuleReference");
+        assert_eq!(reference["metadata"], owner["metadata"]);
+        assert!(tree.row(&history, FeatureTreeNodeId(tree.nodes.len())).is_none());
+        assert!(tree.row(&OperationsByModule::default(), tree.roots[0]).is_none());
+    }
+
+    #[test]
+    fn synthetic_groups_have_no_metadata_and_children_keep_scalar_values() {
+        let history = history([(0, vec![variable(); 5])]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        let group = tree.row(&history, tree.roots[0]).unwrap();
+        assert!(group.metadata.is_none());
+        let FeatureTreeNodeType::VariableGroup { children } = &group.node.kind else {
+            panic!()
+        };
+        let child = tree.row(&history, children[0]).unwrap();
+        assert_eq!(
+            serde_json::to_value(child.metadata).unwrap(),
+            serde_json::json!({
+                "type": "VariableDeclaration", "name": "x", "sourceRange": [0, 0, 0],
+                "value": {"type": "Bool", "value": true}
+            })
+        );
+    }
+
+    #[test]
+    fn empty_and_grouped_sketches_share_semantics_and_preserve_nested_calls() {
+        let history = history([(
+            0,
+            vec![
+                sketch(),
+                Operation::GroupEnd,
+                sketch(),
+                function(),
+                Operation::GroupEnd,
+                Operation::GroupEnd,
+            ],
+        )]);
+        let tree = FeatureTree::build(&history, ModuleId::default());
+        for id in tree.roots.iter().copied() {
+            assert!(matches!(
+                tree.row(&history, id).unwrap().metadata,
+                Some(FeatureTreeMetadata::SketchBlock {
+                    sketch_id: ObjectId(1),
+                    ..
+                })
+            ));
+        }
+        let FeatureTreeNodeType::SketchBlock { children, .. } = &tree.nodes[tree.roots[1].0].kind else {
+            panic!()
+        };
+        let nested = tree.row(&history, children[0]).unwrap();
+        assert_eq!(
+            serde_json::to_value(nested.metadata).unwrap(),
+            serde_json::json!({
+                "type": "FunctionCall", "name": null, "functionSourceRange": [0, 0, 0],
+                "sourceRange": [0, 0, 0], "nodePath": {"steps": []}
+            })
+        );
+    }
+
+    #[test]
+    fn only_project_name_expressions_and_calculated_view_names_from_arguments() {
+        for (name, range, value) in [
+            ("gdt::datum", Some([12, 14, 0]), None),
+            ("view::named", Some([3, 9, 0]), Some("Side")),
+            ("extrude", None, None),
+        ] {
+            let mut op = call(name);
+            let Operation::StdLibCall {
+                unlabeled_arg,
+                labeled_args,
+                ..
+            } = &mut op
+            else {
+                panic!()
+            };
+            *unlabeled_arg = Some(kcl_api::OpArg::new(
+                OpKclValue::String { value: "Side".into() },
+                [3, 9, 0].into(),
+            ));
+            labeled_args.insert(
+                "name".into(),
+                kcl_api::OpArg::new(OpKclValue::String { value: "A".into() }, [12, 14, 0].into()),
+            );
+            assert_eq!(
+                serde_json::to_value(FeatureTreeMetadata::from_operation(&op)).unwrap(),
+                serde_json::json!({
+                    "type": "StdLibCall", "name": name, "isError": false, "nodePath": {"steps": []},
+                    "sourceRange": [0, 0, 0], "nameSourceRange": range, "viewName": value
+                })
+            );
+        }
+    }
+
+    fn instance(tree: &FeatureTree, id: FeatureTreeNodeId, module: usize, index: usize) -> &[FeatureTreeNodeId] {
+        let FeatureTreeNodeType::ModuleInstance { operation, children } = &tree.nodes[id.0].kind else {
+            panic!("expected module instance");
+        };
+        assert_eq!(
+            *operation,
+            OperationRef {
+                module_id: ModuleId::from_usize(module),
+                index
+            }
+        );
+        children
+    }
+
+    #[test]
+    fn first_depth_first_import_owns_shared_parameters() {
+        let tree = build([
+            (0, vec![import(0, 2), import(0, 1), import(0, 3)]),
+            (1, vec![variable(); 5]),
+            (2, vec![call("hide"), import(2, 1), variable()]),
+            (3, vec![import(3, 1)]),
+            (4, vec![import(4, 1)]),
+        ]);
+        assert_eq!(tree.roots.len(), 3);
+        let rotor = instance(&tree, tree.roots[0], 0, 0);
+        assert_leaves(&tree, &rotor[1..], ModuleId::from_usize(2), &[2]);
+        let params = instance(&tree, rotor[0], 2, 1);
+        let FeatureTreeNodeType::VariableGroup { children } = &tree.nodes[params[0].0].kind else {
+            panic!("expected grouped parameters");
+        };
+        assert_leaves(&tree, children, ModuleId::from_usize(1), &[0, 1, 2, 3, 4]);
+        let tire = instance(&tree, tree.roots[2], 0, 2);
+        for (id, module, index) in [(tree.roots[1], 0, 1), (tire[0], 3, 0)] {
+            let FeatureTreeNodeType::ModuleReference { operation } = tree.nodes[id.0].kind else {
+                panic!("expected parameter reference");
+            };
+            assert_eq!(
+                operation,
+                OperationRef {
+                    module_id: ModuleId::from_usize(module),
+                    index
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn empty_missing_and_cyclic_imports_keep_the_first_branch() {
+        let tree = build([
+            (0, vec![import(0, 1), import(0, 2), import(0, 3), import(0, 3)]),
+            (1, vec![import(1, 0), import(1, 1)]),
+            (2, vec![]),
+        ]);
+        let nested = instance(&tree, tree.roots[0], 0, 0);
+        assert!(instance(&tree, nested[0], 1, 0).is_empty());
+        assert!(instance(&tree, tree.roots[1], 0, 1).is_empty());
+        assert!(instance(&tree, tree.roots[2], 0, 2).is_empty());
+        for id in [nested[1], tree.roots[3]] {
+            assert!(matches!(
+                tree.nodes[id.0].kind,
+                FeatureTreeNodeType::ModuleReference { .. }
+            ));
+        }
+        assert_eq!(tree.nodes.len(), 6);
+    }
+
+    #[test]
+    fn recovery_uses_numeric_module_order_and_source_keys_but_keeps_history_offsets() {
+        let tree = build([
+            (10, vec![import(7, 3), import(10, 3), import(10, 4)]),
+            (2, vec![function(), import(7, 3), Operation::GroupEnd]),
+            (3, vec![import(3, 4), import(3, 7)]),
+            (4, vec![variable()]),
+            (7, vec![variable()]),
+            (0, vec![sketch(), import(0, 8), Operation::GroupEnd]),
+        ]);
+        // The sketch import is already displayed. The duplicate at (10, 0)
+        // shares a source key with (2, 1), while (10, 1) has a distinct key.
+        assert_eq!(tree.roots.len(), 3);
+        let recovered = instance(&tree, tree.roots[1], 2, 1);
+        let children = instance(&tree, recovered[0], 3, 0);
+        assert_leaves(&tree, children, ModuleId::from_usize(4), &[0]);
+        assert!(instance(&tree, recovered[1], 3, 1).is_empty());
+        let later = instance(&tree, tree.roots[2], 10, 1);
+        assert_eq!(later.len(), 2);
+        for id in later {
+            assert!(matches!(
+                tree.nodes[id.0].kind,
+                FeatureTreeNodeType::ModuleReference { .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn groups_five_or_more_visible_variables_including_the_final_run() {
+        let mut operations = vec![variable(); 4];
+        operations.extend([call("extrude"), variable(), call("hide")]);
+        operations.extend(vec![variable(); 4]);
+        operations.push(call("fillet"));
+        operations.extend(vec![variable(); 6]);
+
+        let module_id = ModuleId::from_usize(2);
+        let tree = FeatureTree::for_module(module_id, &operations);
+        assert_eq!(tree.roots.len(), 8);
+        assert_leaves(&tree, &tree.roots[..5], module_id, &[0, 1, 2, 3, 4]);
+        assert_leaves(&tree, &tree.roots[6..7], module_id, &[11]);
+        for (root, indices) in [(5, &[5, 7, 8, 9, 10][..]), (7, &[12, 13, 14, 15, 16, 17][..])] {
+            let FeatureTreeNodeType::VariableGroup { children } = &tree.nodes[tree.roots[root].0].kind else {
+                panic!("expected variable group");
+            };
+            assert_leaves(&tree, children, module_id, indices);
+        }
+    }
+
+    #[test]
+    fn repeated_sketches_keep_their_own_flat_children() {
+        let operations = [
+            sketch(),
+            function(),
+            call("hide"),
+            Operation::GroupEnd,
+            variable(),
+            Operation::GroupEnd,
+            sketch(),
+            call("line"),
+            Operation::GroupEnd,
+        ];
+        let module_id = ModuleId::from_usize(3);
+        let tree = FeatureTree::for_module(module_id, &operations);
+        assert_eq!(tree.roots.len(), 2);
+        for (root, index, indices) in [(0, 0, &[1, 2, 4][..]), (1, 6, &[7][..])] {
+            let FeatureTreeNodeType::SketchBlock { begin, children } = &tree.nodes[tree.roots[root].0].kind else {
+                panic!("expected sketch block");
+            };
+            assert_eq!(*begin, OperationRef { module_id, index });
+            assert_leaves(&tree, children, module_id, indices);
+        }
+    }
+
+    #[test]
+    fn empty_and_unfinished_sketches_are_leaves() {
+        let operations = [
+            sketch(),
+            Operation::GroupEnd,
+            sketch(),
+            function(),
+            call("line"),
+            Operation::GroupEnd,
+        ];
+        let module_id = ModuleId::default();
+        let tree = FeatureTree::for_module(module_id, &operations);
+        assert_leaves(&tree, &tree.roots, module_id, &[0, 2]);
+        assert_eq!(tree.nodes.len(), 2);
+    }
+
+    #[test]
+    fn filtering_preserves_original_positions_across_nested_calls() {
+        let operations = [
+            function(),
+            Operation::GroupEnd,
+            call("hide"),
+            function(),
+            function(),
+            call("extrude"),
+            Operation::GroupEnd,
+            call("fillet"),
+            Operation::GroupEnd,
+            call("extrude"),
+        ];
+        let module_id = ModuleId::default();
+        let rows = visible_operations(module_id, &operations).collect::<Vec<_>>();
+        assert_eq!(rows, [3, 9].map(|index| OperationRef { module_id, index }));
+    }
+
+    #[test]
+    fn partial_execution_keeps_the_unfinished_call() {
+        let operations = [call("extrude"), function()];
+        let rows = visible_operations(ModuleId::default(), &operations);
+        assert_eq!(rows.map(|row| row.index).collect::<Vec<_>>(), [0, 1]);
+    }
+
+    #[test]
+    fn branch_serializes_without_operation_location_or_child_ids() {
+        let row = FeatureTreeNode {
+            id: FeatureTreeNodeId(0),
+            kind: FeatureTreeNodeType::SketchBlock {
+                begin: OperationRef {
+                    module_id: ModuleId::default(),
+                    index: 42,
+                },
+                children: vec![FeatureTreeNodeId(1), FeatureTreeNodeId(2)],
+            },
+        };
+
+        assert_eq!(
+            serde_json::to_value(row).unwrap(),
+            serde_json::json!({ "id": 0, "type": "SketchBlock", "childCount": 2 })
+        );
+    }
+}

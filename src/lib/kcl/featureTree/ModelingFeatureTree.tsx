@@ -154,7 +154,6 @@ export function ModelingFeatureTree({
       <FeatureTreeContents
         program={state.program}
         model={{ operations, code: state.code, readOnly: state.readOnly }}
-        operations={operations}
         running={state.running}
         hasParseErrors={!!parse}
         parseMessage={parse?.message}
@@ -163,7 +162,6 @@ export function ModelingFeatureTree({
         hasUnrenderedChanges={state.stale && !state.running && !state.error}
         disablePlanes={state.readOnly}
         renderModel={context.render}
-        liveLatestOperationKey={null}
         rowHost={rowHost}
         systemDeps={systemDeps}
         modelingActor={owner.actor}

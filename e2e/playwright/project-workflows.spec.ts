@@ -705,7 +705,7 @@ for (const kind of storageKinds) {
             const rust =
               await element.playwrightScene!.runtime.nativeContextHost.create()
             const exitSketch = rust.exit_sketch.bind(rust)
-            const clone = rust.cloneWithExecuteCallbacks.bind(rust)
+            const execute = rust.execute.bind(rust)
             const exit = Promise.withResolvers<undefined>()
             const execution = Promise.withResolvers<undefined>()
             let exitCalls = 0
@@ -715,17 +715,10 @@ for (const kind of storageKinds) {
               await exit.promise
               return exitSketch.apply(rust, args)
             }
-            // Sketch cleanup uses the scene context, but the parent executes
-            // with a clone that streams live operation updates.
-            rust.cloneWithExecuteCallbacks = (...callbacks) => {
-              const context = clone(...callbacks)
-              const execute = context.execute.bind(context)
-              context.execute = async (...args) => {
-                executing = true
-                await execution.promise
-                return execute(...args)
-              }
-              return context
+            rust.execute = async (...args) => {
+              executing = true
+              await execution.promise
+              return execute(...args)
             }
             return {
               exitCalls: () => exitCalls,
@@ -734,7 +727,7 @@ for (const kind of storageKinds) {
               releaseExecution: () => execution.resolve(undefined),
               restore: () => {
                 rust.exit_sketch = exitSketch
-                rust.cloneWithExecuteCallbacks = clone
+                rust.execute = execute
               },
             }
           }

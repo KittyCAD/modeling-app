@@ -1015,7 +1015,7 @@ revolve001 = revolve(region002, angle = 360deg, axis = getOppositeEdge(region001
       )
     })
 
-    await test.step('Edit revolve via feature tree (triggers auto-fix then edit)', async () => {
+    await test.step('Retry the revolve edit after migrating the axis', async () => {
       await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
       await toolbar.waitForFeatureTreeToBeBuilt()
       await page.waitForTimeout(300)
@@ -1024,7 +1024,11 @@ revolve001 = revolve(region002, angle = 360deg, axis = getOppositeEdge(region001
         0
       )
       await operationButton.dblclick({ button: 'left' })
-      // Auto-fix converts the axis to an edgeRef before opening the edit dialog.
+      await expect(page.getByText('Updated KCL edge references.')).toBeVisible({
+        timeout: 20_000,
+      })
+      await expect(modelingDialog.input('angle')).not.toBeVisible()
+      await operationButton.dblclick()
       await expect(modelingDialog.input('angle')).toBeVisible({
         timeout: 20_000,
       })
@@ -1070,7 +1074,7 @@ helix001 = helix(
       )
     })
 
-    await test.step('Edit helix via feature tree (triggers auto-fix then edit)', async () => {
+    await test.step('Retry the helix edit after migrating the axis', async () => {
       await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
       await toolbar.waitForFeatureTreeToBeBuilt()
       await page.waitForTimeout(300)
@@ -1079,7 +1083,11 @@ helix001 = helix(
         0
       )
       await operationButton.dblclick({ button: 'left' })
-      // Auto-fix converts the axis to an edgeRef before opening the edit dialog.
+      await expect(page.getByText('Updated KCL edge references.')).toBeVisible({
+        timeout: 20_000,
+      })
+      await expect(modelingDialog.input('radius')).not.toBeVisible()
+      await operationButton.dblclick()
       await expect(modelingDialog.input('radius')).toBeVisible({
         timeout: 20_000,
       })

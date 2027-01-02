@@ -1,3 +1,4 @@
+import type { FeatureTreeMetadata } from '@rust/kcl-lib/bindings/FeatureTreeMetadata'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
@@ -3628,10 +3629,24 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
   },
 }
 
+type GroupMetadata = Extract<
+  FeatureTreeMetadata,
+  { type: 'FunctionCall' | 'SketchBlock' }
+>
+
+/** Row helpers need names, paths and ranges, not the call's arguments. */
+export type DisplayOperation =
+  | Operation
+  | Exclude<FeatureTreeMetadata, GroupMetadata>
+  | (Pick<GroupMetadata, 'nodePath' | 'sourceRange'> & {
+      type: 'GroupBegin'
+      group: GroupMetadata
+    })
+
 /**
  * Returns the label of the operation
  */
-export function getOperationLabel(op: Operation): string {
+export function getOperationLabel(op: DisplayOperation): string {
   switch (op.type) {
     case 'StdLibCall':
       return stdLibMap[op.name]?.label ?? op.name
@@ -3655,7 +3670,6 @@ export function getOperationLabel(op: Operation): string {
 
 export {
   filterOperations,
-  groupNestedOperations,
   groupOperationTypeStreaks,
 } from '@src/lib/operationGrouping'
 
@@ -3680,7 +3694,7 @@ export function getOpTypeLabel(opType: Operation['type']): string {
 /**
  * Returns the icon of the operation
  */
-export function getOperationIcon(op: Operation): CustomIconName {
+export function getOperationIcon(op: DisplayOperation): CustomIconName {
   switch (op.type) {
     case 'StdLibCall':
       return stdLibMap[op.name]?.icon ?? 'questionMark'
@@ -3761,7 +3775,7 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
  * variable name.
  */
 export function getOperationVariableName(
-  op: Operation,
+  op: DisplayOperation,
   program: Program,
   wasmInstance: ModuleType
 ): string | undefined {
