@@ -15,6 +15,7 @@ import type {
   KclCommandValue,
   KclExpressionWithVariable,
 } from '@src/lib/commandTypes'
+import { isKclCommandValue } from '@src/lib/commandUtils'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { capitaliseFC, roundOffWithUnits } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -247,14 +248,14 @@ function CommandBarHeaderFooter({
                             project.executingEditor.value.artifactGraph
                           )
                         ) : arg.inputType === 'kcl' &&
-                          (argValue as KclCommandValue).valueCalculated ? (
+                          isKclCommandValue(argValue) &&
+                          argValue.valueCalculated ? (
                           arg.valueSummary ? (
-                            arg.valueSummary(argValue as KclCommandValue)
+                            arg.valueSummary(argValue)
+                          ) : arg.parseOnly ? (
+                            argValue.valueText
                           ) : (
-                            roundOffWithUnits(
-                              (argValue as KclCommandValue).valueCalculated,
-                              4
-                            )
+                            roundOffWithUnits(argValue.valueCalculated, 4)
                           )
                         ) : arg.inputType === 'vector3d' ? (
                           (argValue as KclCommandValue).valueCalculated

@@ -190,6 +190,7 @@ export async function resolveArguments(
           ? arg.inputToKclValue(value.trim())
           : value.trim()
       const parsed = await stringToKclExpression(expression, rustContext, {
+        parseOnly: arg.inputType === 'kcl' ? arg.parseOnly : undefined,
         allowArrays: arg.inputType !== 'kcl' || arg.allowArrays,
         allowStringArrays:
           arg.inputType === 'kcl' ? arg.allowStringArrays : undefined,

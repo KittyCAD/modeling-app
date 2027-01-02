@@ -37,7 +37,7 @@ export function useCalculateKclExpression({
   code: string
   ast: Node<Program>
   variables: VariableMap
-  options?: { allowArrays?: boolean; allowStringArrays?: boolean }
+  options?: Parameters<typeof getCalculatedKclExpressionValue>[2]
 }): {
   inputRef: React.RefObject<HTMLInputElement | null>
   setInputRef: React.RefCallback<HTMLInputElement>
