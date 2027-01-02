@@ -1193,7 +1193,7 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
-  it('returns project execution results only to the waiting WASM executor', async () => {
+  it.each(['live', 'aborted'])('routes %s project results', async (state) => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
     addConnectedState(manager).send = vi.fn()
@@ -1214,8 +1214,12 @@ describe('ConnectionManager', () => {
       request_id: 'project',
       resp: { type: 'exec_kcl_project', data: { result: { issues: [] } } },
     }
+    if (state === 'aborted') {
+      manager.rejectAllModelingCommands()
+      await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    }
     receive(new MessageEvent('message', { data: JSON.stringify(reply) }))
-    expect(await result).toEqual(encode(reply))
+    if (state === 'live') expect(await result).toEqual(encode(reply))
     expect(sendResponse).not.toHaveBeenCalled()
     expect(manager.pendingCommands).toEqual({})
   })
@@ -1451,7 +1455,10 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
-  it('recovers from a decode failure by sending subsequent exports uncompressed', async () => {
+  it('requests export compression only with a worker and falls back after a decode failure', async () => {
+    vi.stubGlobal('Worker', undefined)
+    await expectExportCompression(createConnectionManager(), 'none')
+
     vi.stubGlobal(
       'Worker',
       class {
@@ -1467,7 +1474,8 @@ describe('ConnectionManager', () => {
       }
     )
     const manager = createConnectionManager()
-    addConnectedState(manager).send = vi.fn()
+    await expectExportCompression(manager, 'zstd')
+
     const pending = manager.sendSceneCommand(sceneCameraBatch())
     const rejected = expect(pending).rejects.toMatchObject([
       { errors: [{ error_code: 'connection_problem' }] },
@@ -1480,19 +1488,32 @@ describe('ConnectionManager', () => {
     await rejected
     expect(manager.pendingCommands).toEqual({})
     expect(manager.connection).toBeUndefined()
+    await expectExportCompression(manager, 'none')
+  })
 
+  async function expectExportCompression(
+    manager: ConnectionManager,
+    expected: 'zstd' | 'none'
+  ) {
     const send = vi.fn()
     addConnectedState(manager).send = send
     const id = '00000000-0000-4000-8000-000000000014'
-    const cmd = { type: 'export3d', format: { type: 'stl' }, entity_ids: [] }
+    const cmd = {
+      type: 'export3d',
+      format: { type: 'gltf', storage: 'binary', presentation: 'compact' },
+      entity_ids: [],
+    }
     const request = { type: 'modeling_cmd_req', cmd_id: id, cmd }
+    const compressed = { ...request, cmd: { ...cmd, compression: 'zstd' } }
     const result = manager.sendModelingCommandFromWasm(
       id,
       '[0,0,0]',
-      JSON.stringify({ ...request, cmd: { ...cmd, compression: 'zstd' } }),
+      JSON.stringify(compressed),
       '{}'
     )
-    expect(send).toHaveBeenCalledWith(request)
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expected === 'zstd' ? compressed : request
+    )
     manager.createMessageHandler()(
       message({
         success: true,
@@ -1506,7 +1527,7 @@ describe('ConnectionManager', () => {
       })
     )
     await expect(result).resolves.toBeInstanceOf(Uint8Array)
-  })
+  }
 
   it('reports visibility for direct and batched modeling commands, not viewer actions', async () => {
     const observe = vi.fn()

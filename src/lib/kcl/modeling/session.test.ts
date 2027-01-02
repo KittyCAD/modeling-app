@@ -172,6 +172,50 @@ it('rebuilds a detached view with its own camera when the layout shares the tran
   }
 })
 
+it.each([
+  'error',
+  'empty file',
+  'zoomed',
+  'rotated',
+  'already framed',
+  'healthy model',
+])(
+  'keeps the first local fit available only for untouched, unframed views (%s)',
+  async (view) => {
+    const policy: SceneConnectionPolicy = { acquire: vi.fn() }
+    const original = scene('local', {
+      localHost: {
+        hasErrors: () => view !== 'empty file' && view !== 'healthy model',
+        claimInitialCameraFrame: () =>
+          view !== 'already framed' && view !== 'healthy model',
+      } as NonNullable<KclSceneResource['localHost']>,
+    })
+    const reopened = scene('local')
+    const open = vi
+      .fn<OpenKclScene>()
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(reopened)
+    const session = createKclSession(open, vi.fn())
+    const detach = session.attach(container(), policy)
+    try {
+      await session.execute(snapshot, runSignal())
+      const camera = original.snapshotCamera()
+      if (view === 'zoomed') camera.eye_offset = 50
+      if (view === 'rotated') camera.pivot_rotation = { x: 0, y: 0, z: 1, w: 0 }
+      vi.mocked(original.snapshotCamera).mockReturnValue(camera)
+      detach()
+      await Promise.resolve()
+      session.attach(container(), policy)
+      await session.execute(snapshot, runSignal())
+      if (view === 'error' || view === 'empty file')
+        expect(reopened.restoreCamera).not.toHaveBeenCalled()
+      else expect(reopened.restoreCamera).toHaveBeenCalledWith(camera)
+    } finally {
+      session.dispose()
+    }
+  }
+)
+
 it('runs and reconnects a geometry-only session without a viewport', async () => {
   const first = createTestKclRuntime()
   const second = createTestKclRuntime()

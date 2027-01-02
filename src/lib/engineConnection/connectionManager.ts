@@ -1312,7 +1312,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (
-      exportDecompressionFailed &&
+      (exportDecompressionFailed || typeof Worker === 'undefined') &&
       message.command.type === 'modeling_cmd_req' &&
       message.command.cmd.type === 'export3d' &&
       'compression' in message.command.cmd
@@ -1388,6 +1388,11 @@ export class ConnectionManager extends EventTarget {
         delete this.pendingCommands[message.request_id]
         pending.resolve([message])
         return
+      }
+      if (!pending && message.success && 'resp' in message) {
+        // @kittycad/lib doesn't yet include project results in its response union.
+        const responseType: string = message.resp?.type
+        if (responseType === 'exec_kcl_project') return
       }
       // A timed-out or superseded snapshot can arrive after its caller is gone.
       if (

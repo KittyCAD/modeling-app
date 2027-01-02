@@ -91,7 +91,7 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   const revision = account.draft.peek()
   render(<JobFormView />)
   await screen.findByRole('button', { name: 'Edit main.kcl' })
-  clickButton('Discard job revision')
+  clickButton('Discard revision')
   const dialog = await screen.findByRole('dialog', {
     name: 'Discard this revision?',
   })
@@ -102,8 +102,8 @@ it('keeps an unfinished manufacturing submission until the user confirms replaci
   await waitFor(() => expect(keep).toHaveFocus())
   fireEvent.click(keep)
   expect(account.draft.peek()).toBe(revision)
-  clickButton('Discard job revision')
   clickButton('Discard revision')
+  clickButton('Discard revision', within(await screen.findByRole('dialog')))
   expect(partsOf(account.draft.peek())).toHaveLength(0)
 })
 
@@ -367,7 +367,7 @@ it.each([
       name: 'Submit revision',
     })
     expect(
-      screen.getByRole('button', { name: 'Discard job revision' })
+      screen.getByRole('button', { name: 'Discard revision' })
     ).toBeEnabled()
     if (timedOut)
       expect(screen.getByText('Unable to verify this model')).toBeVisible()

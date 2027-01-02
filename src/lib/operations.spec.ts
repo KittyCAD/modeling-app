@@ -713,14 +713,75 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
     })
   })
 
+  it.each([
+    ['instances', '5'],
+    ['distance', '6mm'],
+  ] as const)(
+    'keeps the linear pattern Use Original parameter when editing %s',
+    async (field, text) => {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+keepOriginal = false
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOriginal = keepOriginal)`
+
+      type Args = ModelingCommandSchema['Pattern Linear 3D']
+      async function editPattern(code: string, changes: Partial<Args>) {
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'patternLinear3d'
+        )
+        if (!operation) throw new Error('Missing linear pattern operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          ast,
+          artifactGraph,
+          rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data.argDefaultValues as Args
+        const result = await modelingCommandCodemods['Pattern Linear 3D'].run({
+          ast,
+          model: kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, ...changes },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, instance)
+        if (isErr(output)) throw output
+        return output
+      }
+
+      const value = await stringToKclExpression(text, rustContext)
+      if (isErr(value) || 'errors' in value)
+        throw new Error('Invalid pattern value')
+      const edited = await editPattern(code, { [field]: value })
+      expect(edited).toContain(`${field} = ${text}`)
+      expect(edited).toContain('useOriginal = keepOriginal')
+
+      const updated = edited.replace(
+        'keepOriginal = false',
+        'keepOriginal = true'
+      )
+      const overridden = await editPattern(updated, { useOriginal: false })
+      expect(overridden).toContain('useOriginal = false')
+    }
+  )
+
   describe('tagged treatment edit flow', () => {
-    it.each(['Fillet', 'Chamfer'] as const)(
-      'edits a tagged %s with a downstream annotation',
-      async (command) => {
-        const world = await buildTheWorldAndNoEngineConnection()
-        const name = command.toLowerCase()
-        const parameter = command === 'Fillet' ? 'radius' : 'length'
-        const code = `@settings(kclVersion = 3.0)
+    const model = `@settings(kclVersion = 3.0)
+// Pièce
 profile = sketch(on = XY) {
   bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
   right = line(start = [30mm, 0mm], end = [30mm, 20mm])
@@ -728,7 +789,47 @@ profile = sketch(on = XY) {
   left = line(start = [0mm, 20mm], end = [0mm, 0mm])
 }
 region001 = region(point = [15mm, 10mm], sketch = profile)
-body = extrude(region001, length = 12mm, tagEnd = $topCap)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)`
+
+    it.each(['fillet', 'chamfer'])(
+      'directs %s edits with a tag variable to the code editor',
+      async (name) => {
+        const { instance, rustContext } =
+          await buildTheWorldAndNoEngineConnection()
+        const parameter = name === 'fillet' ? 'radius' : 'length'
+        const code = `${model}
+edgeTag = $treatmentFace
+${name}(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = edgeTag)`
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) throw new Error('Missing treatment operation')
+        const edit = await enterEditFlow({
+          ast,
+          operation,
+          code,
+          artifactGraph,
+          rustContext,
+        })
+        expect(edit).toBeInstanceOf(Error)
+        expect(edit).toMatchObject({
+          message: expect.stringContaining('code editor'),
+        })
+      }
+    )
+
+    it.each(['Fillet', 'Chamfer'] as const)(
+      'edits a tagged %s with a downstream annotation',
+      async (command) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const name = command.toLowerCase()
+        const parameter = command === 'Fillet' ? 'radius' : 'length'
+        const code = `${model}
 chamfer001 = chamfer(body, edges = [{ sideFaces = [region001.tags.left, body.faces.topCap] }], length = 2mm)
 ${name}002 = ${name}(chamfer001, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], ${parameter} = 2mm, tag = $treatmentFace)
 hide(profile)
@@ -784,6 +885,66 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
   })
 
   describe('tangent chain edit flow', () => {
+    it.each([
+      { override: {}, expected: 'active' },
+      { override: { tangentChain: false }, expected: 'false' },
+    ])(
+      'edits the Fillet radius with tangentChain = $expected',
+      async ({ override, expected }) => {
+        const { instance, rustContext, kclManager } =
+          await buildTheWorldAndNoEngineConnection()
+        const code = `@settings(kclVersion = 3.0)
+active = true
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)
+fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], radius = 2mm, tangentChain = active)`
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'fillet'
+        )
+        if (!operation) throw new Error('Missing fillet operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          ast,
+          artifactGraph,
+          rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data
+          .argDefaultValues as ModelingCommandSchema['Fillet']
+        const radius = await stringToKclExpression('1mm', rustContext)
+        if (isErr(radius) || 'errors' in radius)
+          throw new Error('Invalid radius')
+        const result = await modelingCommandCodemods.Fillet.run({
+          ast,
+          model: kclManager,
+          wasmInstance: instance,
+          args: { ...defaults, radius, ...override },
+        })
+        if (isErr(result)) throw result
+        const expectedCode = code.replace(
+          'radius = 2mm, tangentChain = active',
+          `radius = 1mm, tangentChain = ${expected}`
+        )
+        expect(recast(result.modifiedAst, instance)).toBe(
+          recast(assertParse(expectedCode, instance), instance)
+        )
+      }
+    )
+
     it.each(['fillet', 'chamfer'])(
       'restores evaluated booleans for %s',
       async (name) => {
@@ -815,6 +976,36 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         }
       }
     )
+  })
+
+  it.each([
+    ['ccw = leftHand', true],
+    ['ccw = 1 < 2', true],
+    ['ccw = false', false],
+    ['', undefined],
+  ] as const)('restores the helix direction with "%s"', async (arg, ccw) => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const code = `@settings(kclVersion = 3.0)
+leftHand = true
+coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg, ${arg})`
+    const { operations } = await enginelessExecutor(
+      assertParse(code, instance),
+      rustContext
+    )
+    const operation = getAllOperations(operations).find(
+      (op) => op.type === 'StdLibCall' && op.name === 'helix'
+    )
+    if (!operation) throw new Error('Missing helix operation')
+    const edit = await enterEditFlow({
+      operation,
+      code,
+      artifactGraph: new Map(),
+      rustContext,
+    })
+    expect(edit).toMatchObject({
+      type: 'Find and select command',
+      data: { argDefaultValues: { ccw } },
+    })
   })
 
   describe('Extrude edit flow', () => {
@@ -1052,6 +1243,62 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     })
   })
 
+  describe('Helix edit flow', () => {
+    it.each([
+      ['spindle', 'spindle'],
+      ['vertical', 'vertical'],
+      ['Z', 'Z'],
+      ['spindle', 'Z'],
+      ['Z', 'Y'],
+    ] as const)(
+      'edits the turn count with axis %s → %s',
+      async (original, expected) => {
+        const world = await buildTheWorldAndNoEngineConnection()
+        const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+// Ø10 mm spring
+vertical = Z
+spindle = { origin = [14mm, 0mm, 0mm], direction = [0, 0, 1] }
+coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg)`
+        const ast = assertParse(code, world.instance)
+        const { operations } = await enginelessExecutor(ast, world.rustContext)
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'helix'
+        )
+        if (!operation) throw new Error('Missing helix operation')
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph: new Map(),
+          rustContext: world.rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const args = edit.data
+          .argDefaultValues as ModelingCommandSchema['Helix']
+        if (original === 'Z') expect(args.axis).toBe('Z')
+        const revolutions = await stringToKclExpression('8', world.rustContext)
+        if (isErr(revolutions) || 'errors' in revolutions)
+          throw new Error('Invalid turn count')
+        const result = await modelingCommandCodemods.Helix.run({
+          ast,
+          model: world.kclManager,
+          wasmInstance: world.instance,
+          args: {
+            ...args,
+            revolutions,
+            axis: original === expected ? args.axis : expected,
+          },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, world.instance)
+        if (isErr(output)) throw output
+        expect(output).toContain(`axis = ${expected},`)
+        expect(output).toContain('revolutions = 8')
+      }
+    )
+  })
+
   describe('Sweep edit flow', () => {
     it('continues when the path selection cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
@@ -1191,6 +1438,47 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
       expect(argDefaultValues.orientProfilePerpendicular).toBe(true)
     })
   })
+
+  it.each([
+    ['translate', 'x = 5mm'],
+    ['scale', 'factor = 2'],
+    ['rotate', 'yaw = 15deg'],
+  ])(
+    'restores the evaluated global argument when editing %s',
+    async (name, arg) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      for (const inWorld of [false, true]) {
+        const code = `@settings(kclVersion = 3.0)
+inWorld = ${inWorld}
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
+result = ${name}(body, ${arg}, global = inWorld)`
+        const { operations, artifactGraph } = await enginelessExecutor(
+          assertParse(code, instance),
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === name
+        )
+        if (!operation) {
+          throw new Error(`Missing ${name} operation`)
+        }
+        const edit = await enterEditFlow({
+          operation,
+          code,
+          artifactGraph,
+          rustContext,
+        })
+        expect(edit).toMatchObject({
+          type: 'Find and select command',
+          data: { argDefaultValues: { global: inWorld } },
+        })
+      }
+    }
+  )
 
   describe('Rotate edit flow', () => {
     it('enters edit flow for roll/pitch/yaw rotate without an axis', async () => {

@@ -93,9 +93,10 @@ export const browserSaveFile = async (
     window.showSaveFilePicker &&
     !(window as any).playwrightSkipFilePicker
   ) {
+    let handle: FileSystemFileHandle | undefined
     try {
       // Show the file save dialog.
-      const handle = await window.showSaveFilePicker(
+      handle = await window.showSaveFilePicker(
         getShowSaveFilePickerOptions(suggestedName)
       )
       // Write the blob to the file.
@@ -108,9 +109,12 @@ export const browserSaveFile = async (
       const name = errorName(err)
 
       // Fail silently if the user has simply canceled the dialog.
-      if (name === 'AbortError') {
+      if (!handle && name === 'AbortError') {
         toast.dismiss(toastId)
-      } else if (name === 'NotAllowedError' || name === 'SecurityError') {
+      } else if (
+        !handle &&
+        (name === 'NotAllowedError' || name === 'SecurityError')
+      ) {
         // Slow exports can outlive the user activation required by the picker.
         saveWithDownloadLink(blob, suggestedName, toastId)
       } else {

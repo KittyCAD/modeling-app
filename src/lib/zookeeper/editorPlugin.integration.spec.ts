@@ -696,6 +696,40 @@ describe('Zookeeper project history integration', () => {
     }
   })
 
+  it('blocks diff-based undo when a sibling file ends in a newline but lacks the blank line', async () => {
+    const mainBefore = 'radius = 1\n'
+    const mainAfter = 'radius = 2\n'
+    const partBefore = 'height = 10\n\nwidth = 10\n'
+    const harness = await createProjectHarness({
+      'main.kcl': mainBefore,
+      'part.kcl': partBefore,
+    })
+    await applyRecordedZookeeperAction(harness, {
+      currentBefore: mainBefore,
+      currentAfter: mainAfter,
+      patch: {
+        run_id: 'missing-blank-line',
+        changed_files: [
+          modifiedFile('main.kcl', mainBefore, mainAfter),
+          modifiedFile('part.kcl', partBefore, 'height = 10\nwidth = 10\n'),
+        ],
+      },
+    })
+    const changedPart = 'height = 10\nwidth = 11\n'
+    await writeText(fsZds.join(harness.projectPath, 'part.kcl'), changedPart)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    harness.kclManager.undo()
+    await waitForHistoryIdle(harness.kclManager)
+
+    await assertProjectState(harness, { main: mainAfter, part: changedPart })
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('"part.kcl" changed since the edit'),
+      })
+    )
+  })
+
   it('uses snapshots to undo active-file Zookeeper edits when the streamed diff is stale', async () => {
     const harness = await createProjectHarness({
       'main.kcl': 'legCount = 4\nbraceLayout = "rectangle"\n',

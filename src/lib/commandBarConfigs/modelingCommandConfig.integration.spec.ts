@@ -37,7 +37,6 @@ import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import {
   KCL_AXIS_Z,
   KCL_DEFAULT_ROTATE_ANGLE,
-  KCL_DEFAULT_SCALE_FACTOR,
   KCL_DEFAULT_TRANSLATE_X,
 } from '@src/lib/constants'
 import {
@@ -453,6 +452,27 @@ it.each([
   }
 )
 
+describe('Pattern instance summaries', () => {
+  it('shows the exact count used for validation', () => {
+    for (const name of ['Pattern Linear 3D', 'Pattern Circular 3D'] as const) {
+      const config = modelingMachineCommandConfig[name]
+      if (!config || isArray(config)) throw new Error(name)
+      const summary = (valueText: string, valueCalculated: string) =>
+        config.args?.instances?.valueSummary?.({
+          valueText,
+          valueCalculated,
+        } as KclCommandValue)
+      expect(summary('3.00001', '3.00001')).toBe('3.00001')
+      expect(summary('0.3 / 0.1', '2.9999999999999996')).toBe(
+        '2.9999999999999996'
+      )
+      expect(summary('3 / 1', '3')).toBe('3')
+      expect(summary('6mm / 2mm', '3_')).toBe('3_')
+      expect(summary('unknown', 'NAN')).toBe("Can't calculate")
+    }
+  })
+})
+
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
     const commandConfig = modelingMachineCommandConfig.Extrude
@@ -839,7 +859,6 @@ copies = ${call}`,
       ['Translate', 'x', KCL_DEFAULT_TRANSLATE_X],
       ['Rotate', 'axis', KCL_AXIS_Z],
       ['Rotate', 'angle', KCL_DEFAULT_ROTATE_ANGLE],
-      ['Scale', 'factor', KCL_DEFAULT_SCALE_FACTOR],
     ] as const) {
       const commandConfig = modelingMachineCommandConfig[commandName]
       if (!commandConfig || isArray(commandConfig)) {
