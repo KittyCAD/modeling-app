@@ -156,7 +156,12 @@ export function billOfMaterials(program: Node<Program>) {
           const n = numberOf(
             expr.arguments.find((arg) => arg.label?.name === 'instances')?.arg
           )
-          if (n === undefined || !Number.isSafeInteger(n) || n < 1)
+          if (
+            n === undefined ||
+            !Number.isSafeInteger(n) ||
+            n < 1 ||
+            n > 0xffff_ffff
+          )
             return unknown(input)
           copies = n - 1
         }
