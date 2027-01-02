@@ -70,6 +70,23 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 
+type CapTags = { tagStart?: string; tagEnd?: string }
+type CapTagArgs = CapTags & { originalCapTags?: CapTags }
+
+// The fields show evaluated names. Keep the original KCL expressions for
+// unchanged tags, even when a name came from a variable.
+function unchangedCapTags(
+  original: CapTags | undefined,
+  tagStart?: string,
+  tagEnd?: string
+) {
+  if (!original) return []
+  return [
+    ...(tagStart === original.tagStart ? ['tagStart'] : []),
+    ...(tagEnd === original.tagEnd ? ['tagEnd'] : []),
+  ]
+}
+
 export function addExtrude({
   ast,
   artifactGraph,
@@ -82,6 +99,7 @@ export function addExtrude({
   bidirectionalLength,
   tagStart,
   tagEnd,
+  originalCapTags,
   draftAngle,
   twistAngle,
   twistAngleStep,
@@ -90,7 +108,7 @@ export function addExtrude({
   hideSeams,
   bodyType,
   nodeToEdit,
-}: {
+}: CapTagArgs & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -100,8 +118,6 @@ export function addExtrude({
   symmetric?: boolean
   direction?: Selections
   bidirectionalLength?: KclCommandValue
-  tagStart?: string
-  tagEnd?: string
   draftAngle?: KclCommandValue
   twistAngle?: KclCommandValue
   twistAngleStep?: KclCommandValue
@@ -391,7 +407,11 @@ export function addExtrude({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.EXTRUDE,
-    labeledSelectionArgNames: ['to', 'direction'],
+    labeledSelectionArgNames: [
+      'to',
+      'direction',
+      ...unchangedCapTags(originalCapTags, tagStart, tagEnd),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {
@@ -425,10 +445,11 @@ export function addSweep({
   orientProfilePerpendicular,
   tagStart,
   tagEnd,
+  originalCapTags,
   bodyType,
   version,
   nodeToEdit,
-}: {
+}: CapTagArgs & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -439,8 +460,6 @@ export function addSweep({
   relativeTo?: SweepRelativeTo
   translateProfileToPath?: boolean
   orientProfilePerpendicular?: boolean
-  tagStart?: string
-  tagEnd?: string
   bodyType?: KclPreludeBodyType
   version?: KclCommandValue
   nodeToEdit?: PathToNode
@@ -646,7 +665,10 @@ export function addSweep({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SWEEP,
-    labeledSelectionArgNames: ['path'],
+    labeledSelectionArgNames: [
+      'path',
+      ...unchangedCapTags(originalCapTags, tagStart, tagEnd),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {
@@ -670,9 +692,10 @@ export function addLoft({
   tolerance,
   tagStart,
   tagEnd,
+  originalCapTags,
   bodyType,
   nodeToEdit,
-}: {
+}: CapTagArgs & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -681,8 +704,6 @@ export function addLoft({
   bezApproximateRational?: boolean
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
-  tagStart?: string
-  tagEnd?: string
   bodyType?: KclPreludeBodyType
   nodeToEdit?: PathToNode
 }):
@@ -802,6 +823,11 @@ export function addLoft({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.LOFT,
+    labeledSelectionArgNames: unchangedCapTags(
+      originalCapTags,
+      tagStart,
+      tagEnd
+    ),
     wasmInstance,
   })
   if (err(pathToNode)) {
@@ -827,9 +853,10 @@ export function addRevolve({
   bidirectionalAngle,
   tagStart,
   tagEnd,
+  originalCapTags,
   bodyType,
   nodeToEdit,
-}: {
+}: CapTagArgs & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -841,8 +868,6 @@ export function addRevolve({
   tolerance?: KclCommandValue
   symmetric?: boolean
   bidirectionalAngle?: KclCommandValue
-  tagStart?: string
-  tagEnd?: string
   bodyType?: KclPreludeBodyType
   nodeToEdit?: PathToNode
 }):
@@ -985,7 +1010,10 @@ export function addRevolve({
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.REVOLVE,
     // During edits, `axis` is set only for explicit X/Y/Z values. If it is
     // undefined, keep the existing selection-backed `axis` argument.
-    labeledSelectionArgNames: mNodeToEdit && !axis ? ['axis'] : [],
+    labeledSelectionArgNames: [
+      ...(mNodeToEdit && !axis ? ['axis'] : []),
+      ...unchangedCapTags(originalCapTags, tagStart, tagEnd),
+    ],
     wasmInstance,
   })
   if (err(pathToNode)) {
@@ -1224,17 +1252,6 @@ export function retrieveAxisOrEdgeSelectionsFromOpArg(
     return new Error('The type of the axis argument is unsupported')
   }
   return { axisOrEdge, axis, edge }
-}
-
-export function retrieveTagDeclaratorFromOpArg(
-  opArg: OpArg,
-  code: string
-): string {
-  const dollarSignOffset = 1
-  return code.slice(
-    toUtf16(opArg.sourceRange[0], code) + dollarSignOffset,
-    toUtf16(opArg.sourceRange[1], code)
-  )
 }
 
 export function retrieveBodyTypeFromOpArg(

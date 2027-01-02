@@ -31,7 +31,6 @@ import {
   type SweepRelativeTo,
   retrieveAxisOrEdgeSelectionsFromOpArg,
   retrieveBodyTypeFromOpArg,
-  retrieveTagDeclaratorFromOpArg,
 } from '@src/lang/modifyAst/sweeps'
 import {
   artifactToEntityRef,
@@ -452,6 +451,16 @@ const prepareToEditParameter: PrepareToEditCallback = async ({
   }
 }
 
+function capTagDefaults({ labeledArgs }: StdLibCallOp) {
+  const start = labeledArgs.tagStart?.value
+  const end = labeledArgs.tagEnd?.value
+  const originalCapTags = {
+    tagStart: start?.type === 'TagDeclarator' ? start.name : undefined,
+    tagEnd: end?.type === 'TagDeclarator' ? end.name : undefined,
+  }
+  return { ...originalCapTags, originalCapTags }
+}
+
 /**
  * Gather up the argument values for the Extrude command
  * to be used in the command bar edit flow.
@@ -547,19 +556,6 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     }
 
     bidirectionalLength = result
-  }
-
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
   }
 
   // twistAngle argument from a string to a KCL expression
@@ -672,8 +668,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     direction,
     symmetric,
     bidirectionalLength,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     draftAngle,
     twistAngle,
     twistAngleStep,
@@ -773,19 +768,6 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  // tagStart and tagEnd arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -803,8 +785,7 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     bezApproximateRational,
     baseCurveIndex,
     tolerance,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -1515,19 +1496,6 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     }
   }
 
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -1561,8 +1529,7 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     relativeTo,
     translateProfileToPath,
     orientProfilePerpendicular,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     version,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
@@ -1852,19 +1819,6 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     bidirectionalAngle = result
   }
 
-  // tagStart and tagEng arguments
-  let tagStart: string | undefined
-  let tagEnd: string | undefined
-  if ('tagStart' in operation.labeledArgs && operation.labeledArgs.tagStart) {
-    tagStart = retrieveTagDeclaratorFromOpArg(
-      operation.labeledArgs.tagStart,
-      code
-    )
-  }
-  if ('tagEnd' in operation.labeledArgs && operation.labeledArgs.tagEnd) {
-    tagEnd = retrieveTagDeclaratorFromOpArg(operation.labeledArgs.tagEnd, code)
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -1885,8 +1839,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     tolerance,
     symmetric,
     bidirectionalAngle,
-    tagStart,
-    tagEnd,
+    ...capTagDefaults(operation),
     bodyType,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }

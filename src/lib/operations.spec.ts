@@ -35,6 +35,7 @@ import {
 import { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { isSelections } from '@src/lib/selections'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
@@ -2260,6 +2261,129 @@ clone001 = clone(extrude001)`
         pathToNodeFromRustNodePath(operation.nodePath)
       )
     })
+  })
+
+  describe('cap tag edits', () => {
+    async function prepare(call: string) {
+      const { instance, rustContext, kclManager } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+// Pièce
+cap = $tip
+a = $base
+caps = {start = $bottom}
+profile = sketch(on = XY) {
+  circle(center = [5mm, 0mm], start = [6mm, 0mm])
+}
+section = region(point = [5mm, 0mm], sketch = profile)
+plane = offsetPlane(XY, offset = 5mm)
+upper = sketch(on = plane) {
+  circle(center = [5mm, 0mm], start = [7mm, 0mm])
+}
+top = region(point = [5mm, 0mm], sketch = upper)
+guide = sketch(on = XZ) {
+  segment = line(start = [5mm, 0mm], end = [5mm, 5mm])
+}
+body = ${call}`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && call.startsWith(op.name + '(')
+      )
+      if (!operation || operation.type !== 'StdLibCall' || operation.isError)
+        throw new Error('Missing sweep operation')
+      const edit = await enterEditFlow({
+        operation,
+        ast,
+        code,
+        artifactGraph,
+        rustContext,
+        artifact: [...artifactGraph.values()].find(
+          (item) => item.type === 'sweep'
+        ),
+      })
+      if (isErr(edit)) throw edit
+      if (edit.type !== 'Find and select command')
+        throw new Error('Expected edit command')
+      const defaults = edit.data.argDefaultValues
+      if (!defaults || !isSelections(defaults.sketches))
+        throw new Error('Missing sketch input')
+      const context = { ast, model: kclManager, wasmInstance: instance }
+      return {
+        context,
+        defaults: { ...defaults, sketches: defaults.sketches },
+        rustContext,
+      }
+    }
+
+    type Command = 'Extrude' | 'Loft' | 'Sweep' | 'Revolve'
+    it.each<[Command, string, string, string]>([
+      ['Extrude', 'section, length = 4mm', 'length', '3mm'],
+      ['Loft', '[section, top]', 'tolerance', '0.01mm'],
+      ['Sweep', 'section, path = [guide.segment]', 'tolerance', '0.01mm'],
+      ['Revolve', 'section, axis = Y, angle = 90deg', 'angle', '45deg'],
+    ])(
+      'keeps both cap references when editing %s',
+      async (name, args, label, value) => {
+        const { context, defaults, rustContext } = await prepare(
+          `${name.toLowerCase()}(${args}, tagStart = cap, tagEnd = a)`
+        )
+        const changed = await stringToKclExpression(value, rustContext)
+        if (isErr(changed) || 'errors' in changed)
+          throw new Error('Invalid edit')
+        const result = await modelingCommandCodemods[name].run({
+          ...context,
+          args: {
+            path: EMPTY_SELECTIONS,
+            axisOrEdge: 'Axis',
+            axis: 'Y',
+            edge: undefined,
+            angle: changed,
+            ...defaults,
+            [label]: changed,
+          },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, context.wasmInstance)
+        if (isErr(output)) throw output
+        expect(output).toContain(`${label} = ${value}`)
+        expect(output).toContain('tagStart = cap')
+        expect(output).toContain('tagEnd = a')
+        expect(defaults).toMatchObject({ tagStart: 'tip', tagEnd: 'base' })
+        await enginelessExecutor(
+          assertParse(output, context.wasmInstance),
+          rustContext
+        )
+      }
+    )
+
+    it.each([
+      ['caps.start', 'bottom', undefined, 'caps.start'],
+      ['$first', 'first', 'newStart', '$newStart'],
+    ])(
+      'edits %s and clears the opposite literal',
+      async (start, name, replacement, expected) => {
+        const { context, defaults } = await prepare(
+          `extrude(section, length = 4mm, tagStart = ${start}, tagEnd = $last)`
+        )
+        expect(defaults).toMatchObject({ tagStart: name, tagEnd: 'last' })
+        const result = await modelingCommandCodemods.Extrude.run({
+          ...context,
+          args: {
+            ...defaults,
+            tagStart: replacement ?? name,
+            tagEnd: undefined,
+          },
+        })
+        if (isErr(result)) throw result
+        const output = recast(result.modifiedAst, context.wasmInstance)
+        expect(output).toContain(`tagStart = ${expected}`)
+        expect(output).not.toContain('tagEnd')
+      }
+    )
   })
 
   describe('getOperationCalculatedDisplay', () => {
