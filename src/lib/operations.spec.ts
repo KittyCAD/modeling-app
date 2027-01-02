@@ -976,6 +976,69 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
         }
       }
     )
+
+    it.each([
+      { toggle: false, expected: 'count < 2' },
+      { toggle: true, expected: 'true' },
+    ])(
+      'writes tangentChain = $expected when editing Chamfer length (toggle = $toggle)',
+      async ({ toggle, expected }) => {
+        const { instance, rustContext, kclManager } =
+          await buildTheWorldAndNoEngineConnection()
+        const code = `@settings(kclVersion = 3.0)
+count = 3
+profile = sketch(on = XY) {
+  bottom = line(start = [0mm, 0mm], end = [30mm, 0mm])
+  right = line(start = [30mm, 0mm], end = [30mm, 20mm])
+  top = line(start = [30mm, 20mm], end = [0mm, 20mm])
+  left = line(start = [0mm, 20mm], end = [0mm, 0mm])
+}
+region001 = region(point = [15mm, 10mm], sketch = profile)
+body = extrude(region001, length = 12mm, tagEnd = $topCap)
+chamfer002 = chamfer(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], length = 2mm, tangentChain = count < 2)`
+        const ast = assertParse(code, instance)
+        const { operations, artifactGraph } = await enginelessExecutor(
+          ast,
+          rustContext
+        )
+        const operation = getAllOperations(operations).find(
+          (op) => op.type === 'StdLibCall' && op.name === 'chamfer'
+        )
+        if (!operation) throw new Error('Missing chamfer operation')
+        const edit = await enterEditFlow({
+          ast,
+          operation,
+          code,
+          artifactGraph,
+          rustContext,
+        })
+        if (isErr(edit)) throw edit
+        if (edit.type !== 'Find and select command')
+          throw new Error('Expected edit command')
+        const defaults = edit.data
+          .argDefaultValues as ModelingCommandSchema['Chamfer']
+        const length = await stringToKclExpression('1mm', rustContext)
+        if (isErr(length) || 'errors' in length)
+          throw new Error('Invalid length')
+        const result = await modelingCommandCodemods.Chamfer.run({
+          ast,
+          model: kclManager,
+          wasmInstance: instance,
+          args: {
+            ...defaults,
+            length,
+            ...(toggle ? { tangentChain: true } : {}),
+          },
+        })
+        if (isErr(result)) throw result
+        const expectedCode = code
+          .replace('length = 2mm', 'length = 1mm')
+          .replace('count < 2', expected)
+        expect(recast(result.modifiedAst, instance)).toBe(
+          recast(assertParse(expectedCode, instance), instance)
+        )
+      }
+    )
   })
 
   it.each([

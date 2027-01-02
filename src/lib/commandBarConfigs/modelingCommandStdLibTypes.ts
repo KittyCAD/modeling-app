@@ -201,6 +201,7 @@ export type ChamferCommandArgs = Override<
     secondLength?: KclCommandValue
     angle?: KclCommandValue
     tag?: string
+    tangentChainOnOpen?: boolean
   }
 >
 

@@ -270,6 +270,7 @@ export function addChamfer({
   tag,
   version,
   tangentChain,
+  tangentChainOnOpen,
   nodeToEdit,
   wasmInstance,
 }: {
@@ -282,6 +283,7 @@ export function addChamfer({
   tag?: string
   version?: KclCommandValue
   tangentChain?: boolean
+  tangentChainOnOpen?: boolean
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -315,6 +317,8 @@ export function addChamfer({
 
   if (mNodeToEdit) {
     insertKclVariables(variableValues, modifiedAst, mNodeToEdit)
+    const preservedArgs = ['tags', 'edges', 'edgeRefs']
+    if (tangentChain === tangentChainOnOpen) preservedArgs.push('tangentChain')
     const pathToNode = setCallInAst({
       ast: modifiedAst,
       call: createCallExpressionStdLibKw(
@@ -323,7 +327,7 @@ export function addChamfer({
         nonSelectionArgs
       ),
       pathToEdit: mNodeToEdit,
-      labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
+      labeledSelectionArgNames: preservedArgs,
       wasmInstance,
     })
     if (err(pathToNode)) return pathToNode
