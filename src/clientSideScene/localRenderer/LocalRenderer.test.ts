@@ -1947,99 +1947,144 @@ describe('local GLB loading', () => {
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
-  it('shares a project preview across two renderers using the real pending command registry', async () => {
-    vi.useFakeTimers()
-    const workers: ReturnType<typeof stubPreviewWorker>[] = []
-    vi.stubGlobal(
-      'Worker',
-      vi.fn(function () {
-        const worker = {
-          postMessage: vi.fn(),
-          terminate: vi.fn(),
-          onerror: null,
-          onmessage: null as
-            | ((event: MessageEvent<TessellationResponse>) => void)
-            | null,
-        }
-        workers.push(worker)
-        return worker
-      })
-    )
-    const transport = new ConnectionManager({
-      settingsActor: {} as SettingsActorType,
-    })
-    const first = new ConnectionManager({
-      settingsActor: {} as SettingsActorType,
-    })
-    const second = new ConnectionManager({
-      settingsActor: {} as SettingsActorType,
-    })
-    const send = vi.fn()
-    transport.connection = {
-      id: 'test-connection',
-      send,
-    } as unknown as ConnectionManager['connection']
-    const detachFirst = first.useLocalTransport(transport)
-    const detachSecond = second.useLocalTransport(transport)
-    const a = fixture(undefined, undefined, undefined, undefined, first)
-    const b = fixture(undefined, undefined, undefined, undefined, second)
-    const project = {
-      type: 'exec_kcl_project' as const,
-      request_id: 'project',
-      project: { files: [], entrypoint: 'main.kcl' },
-    }
-    const projectResponse = transport
-      .sendCommand('project', {
-        command: project,
-        range: [0, 0, 0],
-        idToRangeMap: {},
-      })
-      .catch(() => undefined)
-    a.manager.isExecutingSignal.value = true
-    b.manager.isExecutingSignal.value = true
-    try {
-      await Promise.all([
-        a.state.captureExecutionPreview(project),
-        b.state.captureExecutionPreview(project),
-      ])
-      await vi.advanceTimersByTimeAsync(5000)
-      const exports = send.mock.calls
-        .map(([command]) => command)
-        .filter((command) => command.type === 'preview_export')
-      expect(exports).toHaveLength(1)
-      const requestId = exports[0].request_id
-      expect(transport.pendingCommands[requestId].command).toMatchObject({
-        type: 'preview_export',
-        execution_id: 'project',
-      })
-      transport.createMessageHandler()(
-        new MessageEvent('message', {
-          data: JSON.stringify({
-            ...nativeExportResponse()[0],
-            request_id: requestId,
-          }),
+  it.each([false, true])(
+    'shares a project preview across two renderers (final already installed: %s)',
+    async (afterFinal) => {
+      vi.useFakeTimers()
+      const workers: ReturnType<typeof stubPreviewWorker>[] = []
+      vi.stubGlobal(
+        'Worker',
+        vi.fn(function () {
+          const worker = {
+            postMessage: vi.fn(),
+            terminate: vi.fn(),
+            onerror: null,
+            onmessage: null as
+              | ((event: MessageEvent<TessellationResponse>) => void)
+              | null,
+          }
+          workers.push(worker)
+          return worker
         })
       )
-      await vi.advanceTimersByTimeAsync(0)
-      expect(workers).toHaveLength(2)
-      for (const worker of workers) {
-        expect(worker.postMessage).toHaveBeenCalledOnce()
-        expect(
-          Array.from(worker.postMessage.mock.calls[0][0].snapshot)
-        ).toEqual([123, 125])
-        worker.onmessage?.(previewWorkerResult(worker))
+      const transport = new ConnectionManager({
+        settingsActor: {} as SettingsActorType,
+      })
+      const first = new ConnectionManager({
+        settingsActor: {} as SettingsActorType,
+      })
+      const second = new ConnectionManager({
+        settingsActor: {} as SettingsActorType,
+      })
+      const send = vi.fn()
+      transport.connection = {
+        id: 'test-connection',
+        send,
+      } as unknown as ConnectionManager['connection']
+      const detachFirst = first.useLocalTransport(transport)
+      const detachSecond = second.useLocalTransport(transport)
+      const a = fixture(undefined, undefined, undefined, undefined, first)
+      const b = fixture(undefined, undefined, undefined, undefined, second)
+      const project = {
+        type: 'exec_kcl_project' as const,
+        request_id: 'project',
+        project: { files: [], entrypoint: 'main.kcl' },
       }
-      expect(a.state.executionPreviewModel).not.toBeNull()
-      expect(b.state.executionPreviewModel).not.toBeNull()
-    } finally {
-      a.renderer.dispose()
-      b.renderer.dispose()
-      detachFirst()
-      detachSecond()
-      transport.rejectAllPendingCommands()
-      await projectResponse
+      const projectResponse = transport
+        .sendCommand('project', {
+          command: project,
+          range: [0, 0, 0],
+          idToRangeMap: {},
+        })
+        .catch(() => undefined)
+      a.manager.isExecutingSignal.value = true
+      b.manager.isExecutingSignal.value = true
+      try {
+        await Promise.all([
+          a.state.captureExecutionPreview(project),
+          b.state.captureExecutionPreview(project),
+        ])
+        await vi.advanceTimersByTimeAsync(5000)
+        const exports = send.mock.calls
+          .map(([command]) => command)
+          .filter((command) => command.type === 'preview_export')
+        expect(exports).toHaveLength(1)
+        const requestId = exports[0].request_id
+        expect(transport.pendingCommands[requestId].command).toMatchObject({
+          type: 'preview_export',
+          execution_id: 'project',
+        })
+        const receive = transport.createMessageHandler()
+        let finalA: Group | null = null
+        let finalB: Group | null = null
+        if (afterFinal) {
+          receive(
+            new MessageEvent('message', {
+              data: JSON.stringify({
+                success: true,
+                request_id: 'project',
+                resp: {
+                  type: 'exec_kcl_project',
+                  data: { result: { issues: [] } },
+                },
+              }),
+            })
+          )
+          await vi.advanceTimersByTimeAsync(0)
+          expect(transport.pendingCommands.project).toBeUndefined()
+          vi.useRealTimers()
+          a.done()
+          b.done()
+          await Promise.all([
+            a.renderer.modelLoadSettled,
+            b.renderer.modelLoadSettled,
+          ])
+          finalA = a.state.currentModel
+          finalB = b.state.currentModel
+          expect(finalA).not.toBeNull()
+          expect(finalB).not.toBeNull()
+        }
+        receive(
+          new MessageEvent('message', {
+            data: JSON.stringify({
+              ...nativeExportResponse()[0],
+              request_id: requestId,
+            }),
+          })
+        )
+        if (afterFinal) {
+          await vi.waitFor(() =>
+            expect(transport.pendingCommands[requestId]).toBeUndefined()
+          )
+          await Promise.resolve()
+          expect(workers).toHaveLength(0)
+          expect(a.state.executionPreviewModel).toBeNull()
+          expect(b.state.executionPreviewModel).toBeNull()
+          expect(a.state.currentModel).toBe(finalA)
+          expect(b.state.currentModel).toBe(finalB)
+        } else {
+          await vi.advanceTimersByTimeAsync(0)
+          expect(workers).toHaveLength(2)
+          for (const worker of workers) {
+            expect(worker.postMessage).toHaveBeenCalledOnce()
+            expect(
+              Array.from(worker.postMessage.mock.calls[0][0].snapshot)
+            ).toEqual([123, 125])
+            worker.onmessage?.(previewWorkerResult(worker))
+          }
+          expect(a.state.executionPreviewModel).not.toBeNull()
+          expect(b.state.executionPreviewModel).not.toBeNull()
+        }
+      } finally {
+        a.renderer.dispose()
+        b.renderer.dispose()
+        detachFirst()
+        detachSecond()
+        transport.rejectAllPendingCommands()
+        await projectResponse
+      }
     }
-  })
+  )
 
   it('renders project previews and stops requesting them when the project reply arrives', async () => {
     vi.useFakeTimers()
