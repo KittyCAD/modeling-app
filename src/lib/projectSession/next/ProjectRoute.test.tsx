@@ -2161,9 +2161,14 @@ describe('project screen', () => {
     }
   )
 
-  it.each(['file rename', 'folder rename', 'folder drag'])(
-    'keeps the active editor and Files sidebar in sync after a %s',
-    async (action) => {
+  it.each([
+    ['file rename', 'part.txt', 'renamed.txt'],
+    ['file rename', 'README', 'LICENSE'],
+    ['folder rename', 'part.txt', 'renamed'],
+    ['folder drag', 'part.txt', 'parts'],
+  ])(
+    'keeps the active editor and Files sidebar in sync after a %s with %s',
+    async (action, fileName, destinationName) => {
       const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
       try {
         const folder = { name: 'parts', path: join(root, 'parts') }
@@ -2173,8 +2178,8 @@ describe('project screen', () => {
           children: [],
         }
         const part = {
-          name: 'part.txt',
-          path: join(folder.path, 'part.txt'),
+          name: fileName,
+          path: join(folder.path, fileName),
           children: null,
         }
         const entry = { ...folder, children: [part] }
@@ -2195,15 +2200,17 @@ describe('project screen', () => {
         const view = requireSuccess(editors.createAreaGroup(editor))
         editors.revealArea(view.id)
         editor.dispatch({ selection: { anchor: 3 } })
+        services.required(settingsService).current.value.app.showAllFiles.user =
+          fileName === 'README'
         await renderFilesPane(session)
         const pane = within(
           await screen.findByRole('region', { name: 'Project Files' })
         )
         const fileRename = action === 'file rename'
         const destination = fileRename
-          ? join(folder.path, 'renamed.txt')
+          ? join(folder.path, destinationName)
           : action === 'folder rename'
-            ? join(root, 'renamed', part.name)
+            ? join(root, destinationName, part.name)
             : join(target.path, folder.name, part.name)
         const folderRow = await pane.findByRole('treeitem', {
           name: folder.name,
@@ -2229,9 +2236,7 @@ describe('project screen', () => {
           fireEvent.contextMenu(row)
           fireEvent.click(await screen.findByTestId('context-menu-rename'))
           const field = pane.getByRole('textbox')
-          fireEvent.change(field, {
-            target: { value: fileRename ? 'renamed.txt' : 'renamed' },
-          })
+          fireEvent.change(field, { target: { value: destinationName } })
           fireEvent.keyUp(field, { key: 'Enter' })
         }
         await vi.waitFor(() => {
@@ -2240,15 +2245,7 @@ describe('project screen', () => {
           ])
           expect(editor.src.peek()).toBe(destination)
         })
-        expect(
-          await pane.findByText(
-            fileRename
-              ? 'renamed.txt'
-              : action === 'folder rename'
-                ? 'renamed'
-                : 'parts'
-          )
-        ).toBeVisible()
+        expect(await pane.findByText(destinationName)).toBeVisible()
         expect(editors.areaGroups.peek()).toContain(view)
         expect(editor.state.selection.main.anchor).toBe(3)
         expect(await readDisk(destination, 'utf8')).toBe('original')
