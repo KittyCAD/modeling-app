@@ -12,7 +12,7 @@ import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import fsZds from '@src/lib/fs-zds'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const renderer = vi.hoisted(() => ({
@@ -87,16 +87,17 @@ function sceneFixture() {
   }
 }
 
-it('mounts from a host, defers thumbnails past the viewport frame, and cleans up', ({
+it('mounts from a host, defers thumbnails past the viewport frame, and cleans up', async ({
   onTestFinished,
 }) => {
   const scene = sceneFixture()
   onTestFinished(scene.dispose)
+  const executing = signal(true)
   const generation = signal<number | null>(1)
   const captureThumbnail = vi.fn()
   const host: LocalRendererHost = {
     executionEvents: new EventTarget(),
-    executing: signal(false),
+    executing,
     sceneGeneration: generation,
     captureThumbnail,
     currentSceneGeneration: () => null,
@@ -143,6 +144,16 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
     expect.any(Object)
   )
   expect(host.sceneInfra.localRenderer).toBe(renderer)
+  const progress = screen.getByRole('status')
+  expect(progress).toHaveTextContent('Executing (0)')
+  await act(async () => {
+    executing.value = false
+  })
+  expect(progress).toHaveTextContent('Updating model…')
+  act(() => {
+    createRenderer.mock.calls[0][2].onModelLoadSettled(false)
+  })
+  expect(progress).not.toBeInTheDocument()
   rerender(
     <LocalWebGPUSceneView
       host={host}
