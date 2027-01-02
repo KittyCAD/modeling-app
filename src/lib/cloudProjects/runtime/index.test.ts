@@ -936,6 +936,35 @@ describe.each([
     )
   })
 
+  it('waits for the latest idle timer when typing resumes behind a slow save', async () => {
+    const { fs } = setup()
+    const root = await fs.openProject('one')
+    vi.useFakeTimers()
+    const file = paths.join(root, 'main.kcl')
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
+    const saving = fs.writeFile(file, encoder.encode('edited'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+
+    await fs.stageThumbnail(root, new Uint8Array([1]))
+    await vi.advanceTimersByTimeAsync(3_000)
+    fs.editorChanged(file)
+    gate.resolve({ ...remote, revision: '2' })
+    await saving
+    await vi.advanceTimersByTimeAsync(1)
+    await fs.stageThumbnail(root, new Uint8Array([2]))
+
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+    const [{ files }] = vi.mocked(api.updateRemoteProject).mock.calls[1]
+    expect(files.filter((f) => f.relativePath === 'thumbnail.png')).toEqual([
+      { relativePath: 'thumbnail.png', data: new Uint8Array([2]) },
+    ])
+  })
+
   it('keeps a thumbnail generated during an in-flight save for the next save', async () => {
     const { fs } = setup()
     const root = await fs.openProject('one')
