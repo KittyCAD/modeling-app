@@ -30,7 +30,7 @@ jobs:
           [ -e rust-toolchain.toml ] || cp rust/rust-toolchain.toml ./
 
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: false # configured below
           rustflags: '' # use .cargo/config.toml

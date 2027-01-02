@@ -33,7 +33,7 @@ jobs:
       - name: Use the CLI Rust toolchain
         run: cp cli/rust-toolchain.toml ./
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: false # Configured below.
           rustflags: ''
