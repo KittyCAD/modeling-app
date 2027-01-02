@@ -35,7 +35,9 @@ import type { Command, CommandArgumentOption } from '@src/lib/commandTypes'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_REAL,
+  FILE_EXT,
   NO_INPUT_PROVIDED_MESSAGE,
+  PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getPathFilenameInVariableCase } from '@src/lib/desktop'
 import { isStepFile } from '@src/lib/fileExtensions'
@@ -135,6 +137,13 @@ export function createKclImportCommand(
         },
         validation: async ({ data }) => {
           const path = getImportPath(data.path)
+          if (
+            path.endsWith(FILE_EXT) &&
+            (path.startsWith('..') ||
+              (path.includes('/') && !path.endsWith(`/${PROJECT_ENTRYPOINT}`)))
+          ) {
+            return 'Choose a KCL file in the current folder or main.kcl in a subfolder.'
+          }
           const importExists = commandProps.kclManager.ast.body.find(
             (n) =>
               n.type === 'ImportStatement' &&
