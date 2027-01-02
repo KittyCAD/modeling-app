@@ -48,7 +48,7 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     homePage,
     scene,
     tronApp,
-    cmdBar,
+    modelingDialog,
     folderSetupFn,
     fs,
   }) => {
@@ -67,9 +67,13 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     await selectProjectAction(page, 'Export 3D model')
-    await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
-    await page.keyboard.press('Enter')
-    await cmdBar.submit()
+    await expect(
+      modelingDialog.options('Format').locator('option:checked')
+    ).toHaveText('glTF')
+    await expect(
+      modelingDialog.options('Storage').locator('option:checked')
+    ).toHaveText('binary')
+    await modelingDialog.submit()
 
     await expectGlbFile(
       path.resolve(
@@ -87,7 +91,7 @@ test.describe('Export', { tag: '@web' }, () => {
     page,
     homePage,
     scene,
-    cmdBar,
+    modelingDialog,
     folderSetupFn,
     fs,
   }) => {
@@ -104,12 +108,24 @@ test.describe('Export', { tag: '@web' }, () => {
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     await selectProjectAction(page, 'Export 3D model')
-    await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
-    await page.keyboard.press('Enter')
-
+    const format = modelingDialog.options('Format')
+    const storage = modelingDialog.options('Storage')
+    await expect(format.locator('option:checked')).toHaveText('glTF')
+    await expect(storage.locator('option:checked')).toHaveText('binary')
+    await storage.selectOption({ label: 'embedded' })
+    await format.selectOption({ label: 'STL' })
+    await expect(storage.locator('option:checked')).toHaveText('binary')
+    await expect(modelingDialog.options('Scale')).toBeVisible()
+    await format.selectOption({ label: 'STEP' })
+    await expect(storage).toHaveCount(0)
+    await expect(modelingDialog.options('Schema')).toBeVisible()
+    await format.selectOption({ label: 'glTF' })
+    await expect(storage.locator('option:checked')).toHaveText('embedded')
+    await expect(modelingDialog.options('Scale')).toHaveCount(0)
+    await storage.selectOption({ label: 'binary' })
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      cmdBar.submit(),
+      modelingDialog.submit(),
     ])
     expect(download.suggestedFilename()).toBe('bracket.glb')
     await expectGlbDownload(download, 30_000)

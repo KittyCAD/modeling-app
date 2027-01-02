@@ -52,7 +52,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
   test(
     'hides SolidWorks from export formats by default',
     { tag },
-    async ({ page, homePage, scene, toolbar, editor }) => {
+    async ({ page, homePage, scene, toolbar, editor, modelingDialog }) => {
       await homePage.createAndGoToProject('solidworks-disabled')
       await scene.waitForSketchButtonEnabled()
       await toolbar.openPane(DefaultLayoutPaneID.Code)
@@ -62,8 +62,13 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
       ).toBeVisible()
       await scene.settled()
       await selectProjectAction(page, 'Export 3D model')
-      await expect(page.getByRole('option', { name: 'STEP' })).toBeVisible()
-      await expect(page.getByRole('option', { name: format })).toHaveCount(0)
+      const formats = modelingDialog.options('Format')
+      await expect(formats.locator('option', { hasText: 'STEP' })).toHaveCount(
+        1
+      )
+      await expect(formats.locator('option', { hasText: format })).toHaveCount(
+        0
+      )
     }
   )
 
@@ -73,7 +78,15 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
     test(
       'exports the current KCL and its imports through the modeling socket',
       { tag },
-      async ({ page, homePage, scene, toolbar, cmdBar, folderSetupFn, fs }) => {
+      async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        modelingDialog,
+        folderSetupFn,
+        fs,
+      }) => {
         const dependency = '@settings(kclVersion = 3.0)\nexport depth = -5mm\n'
         const source = part
           .replace('profile =', 'import depth from "depth.kcl"\nprofile =')
@@ -116,11 +129,11 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
           await toolbar.getFeatureTreeOperation('exportedPart', 0)
         ).toBeVisible()
         await selectProjectAction(page, 'Export 3D model')
-        await page.getByRole('option', { name: format }).click()
+        await modelingDialog.options('Format').selectOption({ label: format })
 
         const [file] = await Promise.all([
           page.waitForEvent('download'),
-          cmdBar.submit(),
+          modelingDialog.submit(),
         ])
         expect(submitted).toMatchObject({
           format: { type: 'sldprt', default_length_unit: 'mm' },
@@ -146,7 +159,7 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
     test(
       'shows the server’s support message when export access is denied',
       { tag },
-      async ({ page, homePage, scene, toolbar, editor, cmdBar }) => {
+      async ({ page, homePage, scene, toolbar, editor, modelingDialog }) => {
         await interceptSolidWorksExport(page, (id) =>
           Buffer.from(
             encode({
@@ -168,8 +181,8 @@ part = extrude(region(segments = [profile.a, profile.b]), length = -5mm)
         await scene.settled()
 
         await selectProjectAction(page, 'Export 3D model')
-        await page.getByRole('option', { name: format }).click()
-        await cmdBar.submit()
+        await modelingDialog.options('Format').selectOption({ label: format })
+        await modelingDialog.submit()
         await expect(
           page.getByText(disabledMessage, { exact: true })
         ).toBeVisible()

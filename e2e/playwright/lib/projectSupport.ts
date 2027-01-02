@@ -15,7 +15,7 @@ export async function selectProjectAction(
     .getByRole('button', { name })
   await expect(action).toBeEnabled()
   await action.click()
-  if (name !== 'Project settings')
+  if (name === 'Add file to project')
     await expect(page.locator('#option-input')).toBeFocused()
 }
 

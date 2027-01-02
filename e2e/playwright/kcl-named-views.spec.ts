@@ -280,7 +280,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
     test(
       'canceling an active view edit leaves the same solid visible and exported',
       { tag: '@browsers' },
-      async ({ page, scene, modelingDialog, cmdBar }) => {
+      async ({ page, scene, modelingDialog }) => {
         await applyView(page, 'Boss only')
         await expectSolidVisibility(scene, { plate: false, boss: true })
         const row = paneRegion(page, 'named-views')
@@ -298,10 +298,10 @@ test.describe('KCL named views', { tag: '@web' }, () => {
         expect(await scene.getCameraInfo()).toEqual(camera)
 
         await selectProjectAction(page, 'Export 3D model')
-        await cmdBar.selectOption({ name: 'STL', exact: true }).click()
+        await modelingDialog.options('Format').selectOption({ label: 'STL' })
         const [download] = await Promise.all([
           page.waitForEvent('download'),
-          cmdBar.submit(),
+          modelingDialog.submit(),
         ])
         const bytes = await readFile(await download.path())
         const geometry = new STLLoader().parse(Uint8Array.from(bytes).buffer)
