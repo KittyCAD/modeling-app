@@ -45,6 +45,13 @@ export class CloudApiError extends CloudStorageError {
   }
 }
 
+export const isTransientCloudRequestError = (error: unknown) =>
+  error instanceof CloudApiError
+    ? error.status === 429 || (error.status >= 500 && error.status < 600)
+    : error instanceof CloudStorageError &&
+      error.context.point === 'cloud-api-request' &&
+      !(error.cause instanceof SyntaxError)
+
 async function cloudCall<T>(
   config: CloudApiConfig,
   call: (client: Client) => Promise<T>,

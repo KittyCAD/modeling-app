@@ -1,3 +1,5 @@
+import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
+import { CloudStorageError } from '@src/lib/cloudProjects/runtime/failureContext'
 import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -28,6 +30,51 @@ describe('cloud project polling', () => {
       poller.dispose()
     }
   )
+
+  it.each([5_000, 2 ** 31])(
+    'retries a rate-limited update after %i ms without another request',
+    async (retryAfterMs) => {
+      const { check, poller } = setup()
+      await vi.advanceTimersByTimeAsync(0)
+      check.mockRejectedValueOnce(
+        new CloudApiError(429, 'Too many requests', { retryAfterMs })
+      )
+      poller.checkNow()
+      await vi.advanceTimersByTimeAsync(retryAfterMs - 1)
+      expect(check).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(check).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(check).toHaveBeenCalledTimes(3)
+      poller.dispose()
+    }
+  )
+
+  const request = { stage: 'network', point: 'cloud-api-request' } as const
+  const backoff = [0, 1_000, 3_000, 7_000]
+  it.each([
+    [new CloudApiError(503, 'Unavailable'), backoff],
+    [new CloudStorageError(request, 'Disconnected'), backoff],
+    [new CloudApiError(403, 'Forbidden'), [0]],
+    [new CloudApiError(404, 'Not found'), [0]],
+    [
+      new CloudStorageError(request, 'Invalid JSON', {
+        cause: new SyntaxError(),
+      }),
+      [0],
+    ],
+  ] as const)('limits retries for %s', async (error, expected) => {
+    const { check, poller } = setup()
+    vi.setSystemTime(0)
+    const attempts: number[] = []
+    check.mockImplementation(async () => {
+      attempts.push(Date.now())
+      throw error
+    })
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(attempts).toEqual(expected)
+    poller.dispose()
+  })
 
   it('coalesces immediate checks during an outstanding request', async () => {
     const { check, poller } = setup()
