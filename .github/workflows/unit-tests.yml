@@ -1,4 +1,7 @@
 name: App Tests
+# find.cjs needs the exact tested merge even when the compiler never uploads.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0} at {1}', github.event.pull_request.number, github.sha) || '' }}
 
 on:
   pull_request:
