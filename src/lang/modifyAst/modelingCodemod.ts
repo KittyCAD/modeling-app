@@ -118,9 +118,11 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
       return codemodResult
     }
 
+    const { tagOnOpen, tag } = context.argumentsToSubmit
     const execRes = await mockExecAstAndReportErrors(
       codemodResult.modifiedAst,
-      rustContext
+      rustContext,
+      !tagOnOpen || tagOnOpen === tag
     )
     if (isErr(execRes)) {
       const proposedCode = recast(codemodResult.modifiedAst, wasmInstance)

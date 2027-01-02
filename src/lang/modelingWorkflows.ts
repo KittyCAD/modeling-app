@@ -22,9 +22,10 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 
 export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
-  rustContext: RustContext
+  rustContext: RustContext,
+  usePrevMemory = true
 ): Promise<undefined | Error> {
-  const { errors } = await executeAstMock({ ast, rustContext })
+  const { errors } = await executeAstMock({ ast, rustContext, usePrevMemory })
   if (errors.length > 0) {
     return new Error(errors.map((e) => e.message).join('\n'))
   }

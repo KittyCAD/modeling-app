@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
+import { createModelingCodemodReviewValidation } from '@src/lang/modifyAst/modelingCodemod'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -879,7 +880,40 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         expect(output).toBe(
           recast(assertParse(expectedCode, world.instance), world.instance)
         )
-        await enginelessExecutor(result.modifiedAst, world.rustContext)
+        await enginelessExecutor(result.modifiedAst, world.rustContext, false)
+
+        world.kclManager.ast = ast
+        Object.assign(world.engineCommandManager, {
+          connection: { connected: true },
+        })
+        const review =
+          command === 'Fillet'
+            ? createModelingCodemodReviewValidation(
+                modelingCommandCodemods.Fillet
+              )
+            : createModelingCodemodReviewValidation(
+                modelingCommandCodemods.Chamfer
+              )
+        const checkTag = (tag?: string) =>
+          review(
+            {
+              argumentsToSubmit: { ...defaults, tag },
+              wasmInstancePromise: Promise.resolve(world.instance),
+            },
+            { getSnapshot: () => ({ context: world }) }
+          )
+        for (const tag of [undefined, 'renamedFace']) {
+          expect((await checkTag(tag))?.message).toContain(
+            '`treatmentFace` is not defined'
+          )
+        }
+        expect(await checkTag('treatmentFace')).toBeUndefined()
+        world.kclManager.ast = assertParse(
+          code.replace('faces = [treatmentFace]', 'faces = [topCap]'),
+          world.instance
+        )
+        expect(await checkTag()).toBeUndefined()
+        expect(await checkTag('renamedFace')).toBeUndefined()
       }
     )
   })

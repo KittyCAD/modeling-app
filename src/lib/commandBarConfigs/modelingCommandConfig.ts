@@ -213,6 +213,7 @@ const validateSolidEdgeSelectionArg =
 // Edit flows pass this as hidden command-bar metadata, not as a KCL stdlib arg.
 type CommandBarEditFlowArgs = {
   nodeToEdit?: PathToNode
+  tagOnOpen?: string
 }
 
 type WithCommandBarEditFlowArgs<Schema> = {
