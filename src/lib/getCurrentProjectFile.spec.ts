@@ -8,22 +8,24 @@ import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, test } from 'vitest'
 
 describe('getCurrentProjectFile', () => {
-  test('with explicit open file with space (URL encoded)', async () => {
+  test('distinguishes encoded spaces from literal %20 in file names', async () => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
     const name = `kittycad-modeling-projects-${uuidv4()}`
     const tmpProjectDir = path.join(os.tmpdir(), name)
+    const spacePath = path.join(tmpProjectDir, 'i have a space.kcl')
+    const literalPath = path.join(tmpProjectDir, 'i%20have%20a%20space.kcl')
 
     await fs.mkdir(tmpProjectDir, { recursive: true })
-    await fs.writeFile(path.join(tmpProjectDir, 'i have a space.kcl'), '')
-
-    const state = await getCurrentProjectFile(
-      path.join(tmpProjectDir, 'i%20have%20a%20space.kcl'),
-      instance
-    )
-
-    expect(state).toBe(path.join(tmpProjectDir, 'i have a space.kcl'))
-
-    await fs.rm(tmpProjectDir, { recursive: true, force: true })
+    try {
+      await fs.writeFile(spacePath, '')
+      await fs.writeFile(literalPath, '')
+      expect(await getCurrentProjectFile(literalPath, instance)).toBe(spacePath)
+      expect(
+        await getCurrentProjectFile(encodeURIComponent(literalPath), instance)
+      ).toBe(literalPath)
+    } finally {
+      await fs.rm(tmpProjectDir, { recursive: true, force: true })
+    }
   })
 
   test('with explicit open file with space', async () => {
