@@ -60,12 +60,15 @@ export default function BillOfMaterialsReport({
         <>
           {bom.total === null && (
             <p className="mb-3 text-2">
-              <strong>Partial BOM.</strong> Some parts or quantities could not
-              be determined from this file.
+              <strong>Partial BOM.</strong> Some imports or quantities could not
+              be resolved. Check for computed counts or custom operations.
             </p>
           )}
           {bom.parts.length === 0 ? (
-            <p>No parts could be identified.</p>
+            <p>
+              Open the file that imports the parts directly. Subassemblies
+              aren’t expanded.
+            </p>
           ) : (
             <>
               <table
@@ -99,6 +102,10 @@ export default function BillOfMaterialsReport({
                   ))}
                 </tbody>
               </table>
+              <p className="mt-2 text-xs text-2">
+                Only direct imports are counted. Open a subassembly to see its
+                parts.
+              </p>
               {bom.total !== null && (
                 <p className={`${styles.total} mt-3 text-2`}>
                   {bom.parts.length} {bom.parts.length === 1 ? 'part' : 'parts'}{' '}
