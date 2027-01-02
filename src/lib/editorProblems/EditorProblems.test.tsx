@@ -22,6 +22,7 @@ import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { createArrangement, leaves } from '@src/lib/workspaces/layout'
+import { insertArea } from '@src/lib/workspaces/layoutEdits'
 import { area } from '@src/lib/workspaces/presets'
 
 it('reveals missing Code, selects the error and offers searchable recovery while providers change', async () => {
@@ -417,4 +418,74 @@ it('keeps the importer open while selecting the failing range in a reusable lock
   } finally {
     mounted.unmount()
   }
+})
+
+it('reuses the imported error editor after reopening the saved layout', async () => {
+  let saved: string | null = null
+  const storage = {
+    getItem: () => saved,
+    setItem: (_key: string, value: string) => {
+      saved = value
+    },
+  }
+  let target: string | undefined
+  for (let visit = 0; visit < 4; visit++) {
+    await using registry = new Registry()
+    const { workspace, editors, path } = await importedProblem(registry)
+    const { opening, active, areas } = workspace
+    const arrangement = createArrangement(
+      workspace.arrangement.definition,
+      undefined,
+      storage
+    )
+    expect(arrangement.fileLocks.hasLocks(opening)).toBe(false)
+    const [choice] = recoveryChoices(
+      { opening, group: active, editors, arrangement },
+      areas,
+      registry.get(diagnosticSources)(active)
+    )
+    expect(await choice.run(new AbortController().signal)).toBeUndefined()
+    const ids = leaves(arrangement.get()).map((item) => item.id)
+    target ??= ids[1]
+    expect(ids).toEqual(['main', target])
+    expect(arrangement.reveal.peek()?.placementId).toBe(target)
+    expect(
+      arrangement.fileLocks.get(opening, target, 'editors.code')?.path
+    ).toBe(path)
+    expect(
+      arrangement.fileLocks.get(opening, 'main', 'editors.code')
+    ).toBeUndefined()
+    expect(saved).not.toContain(path)
+  }
+})
+
+it('keeps the last visible editor free and prefers a matching import lock', async () => {
+  await using registry = new Registry()
+  const { workspace, editors } = await importedProblem(registry)
+  const { opening, active, arrangement, areas } = workspace
+  const [choice] = recoveryChoices(
+    { opening, group: active, editors, arrangement },
+    areas,
+    registry.get(diagnosticSources)(active)
+  )
+  const reveal = async () => {
+    expect(await choice.run(new AbortController().signal)).toBeUndefined()
+    return arrangement.reveal.peek()?.placementId
+  }
+
+  await reveal()
+  const [main, previous] = leaves(arrangement.get())
+  arrangement.fileLocks.unlock(previous.id)
+  arrangement.set(previous)
+  const target = await reveal()
+  expect(leaves(arrangement.get()).map((item) => item.id)).toEqual([
+    previous.id,
+    target,
+  ])
+
+  arrangement.set(insertArea(arrangement.get(), previous.id, main, 'left'))
+  expect(await reveal()).toBe(target)
+  expect(
+    arrangement.fileLocks.get(opening, previous.id, previous.areaId)
+  ).toBeUndefined()
 })

@@ -27,7 +27,10 @@ export type Intent = 'explicit' | 'standing' | 'proactive'
 export type AvailableArea = Pick<
   AreaContribution,
   'id' | 'label' | 'scope' | 'zookeeper'
-> & { canReuse?: (placementId: string) => boolean }
+> & {
+  fileFallback?: { prefix: string; opening: OpenProjectSession }
+  canReuse?: (placementId: string) => boolean
+}
 
 function matchesPlacement(
   area: AvailableArea,
@@ -138,6 +141,26 @@ export function openAndRevealArea(
 ) {
   const root = arrangement.get()
   const items = leaves(root)
+  const fallback = area.fileFallback
+  if (fallback && !items.some((item) => matchesPlacement(area, item))) {
+    const unlocked = (item: (typeof items)[number]) =>
+      item.scope === 'file' &&
+      item.areaId === area.id &&
+      !arrangement.fileLocks.get(fallback.opening, item.id, area.id)
+    const visibleCount = items.reduce(
+      (count, item) => (unlocked(item) && !item.collapsed ? count + 1 : count),
+      0
+    )
+    const spare =
+      visibleCount > 0 &&
+      items.find(
+        (item) =>
+          item.id.startsWith(fallback.prefix) &&
+          unlocked(item) &&
+          (visibleCount > 1 || item.collapsed)
+      )
+    if (spare) area = { ...area, canReuse: (id) => id === spare.id }
+  }
   const sibling =
     position && position !== 'rightmost' && 'below' in position
       ? items.find((item) => item.areaId === position.below && !item.collapsed)
@@ -206,7 +229,11 @@ export function openLayout(
       ...collapsed,
       collapsed: false,
     }))
-  const item = area(crypto.randomUUID(), choice.scope, choice.id)
+  const item = area(
+    (choice.fileFallback?.prefix ?? '') + crypto.randomUUID(),
+    choice.scope,
+    choice.id
+  )
   const vacant = items.find(
     (a) => a.areaId === emptyId && (!target || a.id === target)
   )
