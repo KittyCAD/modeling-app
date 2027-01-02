@@ -1,3 +1,4 @@
+import { inlineComposerService } from '@src/lib/composer/registry/contract'
 import { areaLookupsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { Registry } from 'plankton'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
@@ -74,6 +75,8 @@ export function applicationInputs(registry: Registry) {
   const tabs = () => registry.optional(workspaceTabsService)
   return {
     lookups: registry.observe(areaLookupsFacet),
+    composerFormOpen: () =>
+      registry.optional(inlineComposerService)?.hasOpenForm(),
     commandSystem: () => registry.optional(commandSystemService),
     scopes: () =>
       registry.optional(commandScopeService)?.getCurrentScopes() ?? [],

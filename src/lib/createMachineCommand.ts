@@ -110,6 +110,7 @@ export function createMachineCommand<
     name: type,
     groupId,
     icon,
+    submitLabel: commandConfig.submitLabel,
     description: commandConfig.description ?? getDefaultDescription?.(type),
     scopes: commandConfig.scopes ?? defaultScopes,
     needsReview: commandConfig.needsReview || false,
@@ -206,6 +207,7 @@ export function buildCommandArgument<
       ? false
       : arg.required
   const baseCommandArgument = {
+    renderer: arg.renderer,
     displayName: arg.displayName,
     description: arg.description,
     documentation: arg.documentation,
