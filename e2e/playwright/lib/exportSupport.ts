@@ -64,7 +64,7 @@ export const doExport = async (
     await commandBarButton.click()
 
     // Wait for the command bar to appear
-    const cmdSearchBar = page.getByPlaceholder('Search commands')
+    const cmdSearchBar = page.getByTestId('cmd-bar-search')
     await expect(cmdSearchBar).toBeVisible()
 
     const exportCommand = cmdBar.cmdOptions.getByText('Export 3D model', {
