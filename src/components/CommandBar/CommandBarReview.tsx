@@ -101,12 +101,12 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       ...selectedCommand.args,
     } as Record<string, CommandArgument<unknown>>
     for (const [name, arg] of Object.entries(s)) {
-      const { isHidden, isRequired, value } = evaluateCommandBarArg(
+      const { isHidden, isRequired } = evaluateCommandBarArg(
         name,
         arg,
         commandBarState.context
       )
-      if (isHidden || isRequired || value !== undefined) {
+      if (isHidden || isRequired) {
         delete s[name]
       }
     }
@@ -118,6 +118,7 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       : selectedCommand?.reviewMessage
   return (
     <CommandBarHeaderFooter
+      key={Object.keys(argumentsToSubmit).length}
       stepBack={stepBack}
       submitDisabled={!!reviewValidationError}
     >
@@ -159,13 +160,16 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
             <span className="text-sm mr-4">Arguments</span>
             {Object.entries(availableOptionalArgs || {}).map(
               ([argName, arg]) => {
+                const clear =
+                  evaluateCommandBarArg(argName, arg, commandBarState.context)
+                    .value !== undefined
                 return (
                   <button
-                    data-testid={`cmd-bar-add-optional-arg-${argName}`}
+                    data-testid={`cmd-bar-${clear ? 'clear' : 'add'}-optional-arg-${argName}`}
                     type="button"
                     onClick={() => {
                       commands.send({
-                        type: 'Edit argument',
+                        type: clear ? 'Remove argument' : 'Edit argument',
                         data: { arg: { ...arg, name: argName } },
                       })
                     }}
@@ -198,10 +202,15 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
                       </span>
                     )}
                     <span>
+                      {clear && 'Clear '}
                       {arg.displayName ||
                         capitaliseFC(decamelize(argName, { separator: ' ' }))}
                     </span>
-                    <CustomIcon name="plus" className="w-4 h-4" />
+                    <CustomIcon
+                      name={clear ? 'trash' : 'plus'}
+                      aria-hidden={clear || undefined}
+                      className="w-4 h-4"
+                    />
                   </button>
                 )
               }
