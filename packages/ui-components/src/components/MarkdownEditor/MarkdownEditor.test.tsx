@@ -110,6 +110,18 @@ describe('MarkdownEditor', () => {
     expect(element).toHaveTextContent('See https://zoo.dev/docs here.')
   })
 
+  it('preserves explicit pasted destinations even when the label is a URL', async () => {
+    const onChange = vi.fn()
+    render(<MarkdownEditor id="description" value="" onChange={onChange} />)
+    const { editor } = await findEditor()
+    act(() => {
+      editor.view.pasteText('[zoo.dev](example.com/docs) and [Zoo](zoo.dev)')
+    })
+    expect(onChange.mock.lastCall?.[0]).toBe(
+      '[zoo.dev](https://example.com/docs) and [Zoo](https://zoo.dev/)'
+    )
+  })
+
   it('restores a draft after pasting Markdown with headings and lists', async () => {
     const onChange = vi.fn()
     const { unmount } = render(

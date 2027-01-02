@@ -1,4 +1,9 @@
-import { type Command, Extension } from '@tiptap/core'
+import {
+  type Command,
+  Extension,
+  markInputRule,
+  markPasteRule,
+} from '@tiptap/core'
 import { Link } from '@tiptap/extension-link'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
@@ -69,6 +74,8 @@ export const defaultMarkdownEditorFeatures = [
 ] as const satisfies readonly MarkdownEditorFeature[]
 
 const SAFE_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+const MARKDOWN_LINK = /(?<![!\\])\[([^[\]\n]+)\]\(([^()\s]+)\)/g
+const MARKDOWN_LINK_INPUT = new RegExp(`${MARKDOWN_LINK.source}$`)
 const MARKDOWN_OPTIONS = {
   markedOptions: {
     breaks: true,
@@ -643,7 +650,42 @@ function createMarkdownEditorBaseExtensions({
 function createSafeLinkExtension(
   normalizeLinkHref: MarkdownEditorNormalizeLinkHref
 ) {
+  function matchLink(match: RegExpExecArray) {
+    const [text, label, destination] = match
+    const href = normalizeLinkHref(destination)
+    if (!href) {
+      return null
+    }
+    return { index: match.index, text, replaceWith: label, data: { href } }
+  }
+
   return Link.extend({
+    addInputRules() {
+      return [
+        markInputRule({
+          type: this.type,
+          find: (text) => {
+            const match = MARKDOWN_LINK_INPUT.exec(text)
+            return match && matchLink(match)
+          },
+          getAttributes: (match) => match.data ?? {},
+        }),
+      ]
+    },
+    addPasteRules() {
+      return [
+        // Run autolink first so [zoo.dev](example.com) keeps its explicit destination.
+        ...(this.parent?.() ?? []),
+        markPasteRule({
+          type: this.type,
+          find: (text) =>
+            Array.from(text.matchAll(MARKDOWN_LINK)).flatMap(
+              (match) => matchLink(match) ?? []
+            ),
+          getAttributes: (match) => match.data ?? {},
+        }),
+      ]
+    },
     parseMarkdown: (token, helpers) => {
       const href = getMarkdownTokenString(token, 'href')
       const safeHref = normalizeLinkHref(href)

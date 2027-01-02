@@ -276,13 +276,18 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
 
     await title.fill(publicationTitle)
     await description.fill(longDescription)
+    await description.pressSequentially(' [Zoo](zoo.dev)')
     await lastCategory.check()
     await publishButton.click()
     await expect(description).toBeHidden()
     await publishButton.click()
 
     await expect(title).toHaveValue(publicationTitle)
-    await expect(description).toHaveText(longDescription)
+    await expect(description).toHaveText(`${longDescription} Zoo`)
+    await expect(description.locator('a')).toHaveAttribute(
+      'href',
+      'https://zoo.dev/'
+    )
     await expect(lastCategory).toBeChecked()
     await description.fill(descriptionText)
     await page.getByRole('button', { name: 'Submit for review' }).click()
