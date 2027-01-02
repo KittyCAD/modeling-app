@@ -2690,6 +2690,36 @@ async fn test_kcl_lsp_rename_local_in_if_arm_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_kcl_lsp_rename_rejects_invalid_syntax() {
+    use tower_lsp::lsp_types as lsp;
+
+    let server = kcl_lsp_server(false).await.unwrap();
+    let parameter = "fn twice(@width) {\n  return width + width\n}\nanswer = twice(3)\n";
+    let alias = "import identity as width from \"helpers.kcl\"\nanswer = width(2)\n";
+    for (version, column, body) in [(1, 10, parameter), (2, 19, alias)] {
+        let code = format!("@settings(defaultLengthUnit = mm, kclVersion = 3.0)\n\n{body}");
+        let change = did_change_params(&code, version);
+        let uri = change.text_document.uri.clone();
+        server.did_change(change).await;
+
+        let params = |name: &str| lsp::RenameParams {
+            text_document_position: lsp::TextDocumentPositionParams {
+                text_document: lsp::TextDocumentIdentifier::new(uri.clone()),
+                position: lsp::Position::new(2, column),
+            },
+            new_name: name.to_owned(),
+            work_done_progress_params: Default::default(),
+        };
+        for name in ["", "   ", "if", "height here"] {
+            assert_eq!(server.rename(params(name)).await.unwrap(), None, "{body} -> {name:?}");
+        }
+        let edit = server.rename(params("breadth")).await.unwrap().unwrap();
+        let changes = edit.changes.unwrap();
+        assert_eq!(changes[&uri][0].new_text, code.replace("width", "breadth"));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_kcl_lsp_diagnostic_no_errors() {
     let server = kcl_lsp_server(false).await.unwrap();
 

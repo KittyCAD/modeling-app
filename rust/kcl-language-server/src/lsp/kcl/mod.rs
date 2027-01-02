@@ -1773,6 +1773,13 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
+        if crate::parsing::parse_str(&new_code, ModuleId::default())
+            .parse_errs_as_err()
+            .is_err()
+        {
+            return Ok(None);
+        }
+
         let source_range = SourceRange::new(0, current_code.len(), ModuleId::default());
         let range = source_range.to_lsp_range(&current_code);
         Ok(Some(WorkspaceEdit {
