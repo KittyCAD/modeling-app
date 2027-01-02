@@ -7917,6 +7917,34 @@ outside = fixtureOnly"#;
     }
 
     #[tokio::test]
+    async fn assembly_preserves_captured_whole_module_alias() {
+        let main = r#"@settings(kclVersion = "4.0-preview")
+import "value.kcl" as partInstance
+assert(partInstance, isEqualTo = 7)
+assembly() {
+  assert(partInstance, isEqualTo = 7)
+}"#;
+        let modules = &[("value.kcl", "7\n")];
+        run_versioned_modules(main, modules).await.unwrap();
+        run_versioned_modules_mock(main, modules).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn forwarded_sketch_preserves_captured_whole_module_name() {
+        let main = r#"@settings(kclVersion = "4.0-preview")
+import "point.kcl"
+fn forward(body: Block) {
+  return sketch(on = XY, block = body)
+}
+forward() {
+  assert(point, isEqualTo = 7)
+}"#;
+        let modules = &[("point.kcl", "7\n")];
+        run_versioned_modules(main, modules).await.unwrap();
+        run_versioned_modules_mock(main, modules).await.unwrap();
+    }
+
+    #[tokio::test]
     async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
         for lookup in ["value = lang", "import \"std::assembly\"\nvalue = assembly::lang"] {
             let code = format!("@settings(kclVersion = \"4.0-preview\", experimentalFeatures = allow)\n{lookup}");
