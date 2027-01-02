@@ -287,8 +287,14 @@ export const getUniqueCopyPath = (
   const endingSliceIndex =
     indexOfFileExt === -1 ? fileNameAndExtension.length : indexOfFileExt
   const fileName = fileNameAndExtension.slice(0, endingSliceIndex)
-  const takenNumbers = matches
+  const takenNumbers = (isFile ? matches : possibleCollisions)
     .map((matchedPath) => {
+      if (!isFile) {
+        const prefix = possibleCopyPath + identifier
+        return matchedPath.startsWith(prefix)
+          ? matchedPath.slice(prefix.length)
+          : ''
+      }
       const folderOrFileName = getStringAfterLastSeparator(matchedPath)
       matchedPath = matchedPath.replace(fileName, '')
       // need to do regex matching... this is gonna be bricked otherwise
@@ -345,7 +351,7 @@ export const getUniqueCopyPath = (
     )
   }
 
-  return takenNumbers.length === 0
+  return !possibleCollisions.includes(possibleCopyPath)
     ? possibleCopyPath
     : possibleCopyPath + identifier + possibleNumber
 }
