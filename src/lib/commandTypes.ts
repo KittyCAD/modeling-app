@@ -11,11 +11,18 @@ import type {
   EventFrom,
 } from 'xstate'
 
+import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
+import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Artifact } from '@src/lang/std/artifactGraph'
-import type { Expr, Name, VariableDeclaration } from '@src/lang/wasm'
+import type {
+  Expr,
+  Name,
+  SourceRange,
+  VariableDeclaration,
+} from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
@@ -49,6 +56,10 @@ export interface KclExpressionWithVariable extends KclExpression {
   insertIndex: number
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
+export type KclExpressionSettings = {
+  kclVersion: KclVersion
+  experimentalFeatures?: WarningLevel
+}
 export type CommandInputType = INPUT_TYPE[number]
 export type CommandInputValidationState = {
   canSubmit: boolean
@@ -465,6 +476,12 @@ export type CommandArgument<
   | {
       expressionContext?: () => CommandExpressionContext
       inputType: 'kcl'
+      /** Resolve available variables at this source location instead of the current selection. */
+      completionSourceRange?: SourceRange
+      /** Suggest number, boolean and string names without showing potentially shadowed values. */
+      suggestScalarNames?: boolean
+      /** Parse using the file settings and leave evaluation to the model render. */
+      parseOnly?: KclExpressionSettings
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean

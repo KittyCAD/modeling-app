@@ -288,6 +288,14 @@ impl FunctionSource {
             )?;
         }
 
+        // A shorthand argument may precede the input or disappear when its value is None.
+        // Keep the written order so the editor can locate the input after reformatting.
+        let input_ranges = (self.include_in_feature_tree && !self.is_std() && args.unlabeled.len() > 1).then(|| {
+            args.unlabeled
+                .iter()
+                .map(|(_, arg)| arg.source_range)
+                .collect::<Vec<_>>()
+        });
         let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
         let face_tag_names = face_tag_names_for_call(self, &args);
         let pending_region_consumption = prepare_region_consumption(
@@ -381,12 +389,21 @@ impl FunctionSource {
                     group: Group::FunctionCall {
                         name: fn_name.clone(),
                         function_source_range: self.ast.as_source_range(),
+                        input_index: input_ranges.and_then(|ranges| {
+                            let input = args.unlabeled_kw_arg_unconverted()?;
+                            ranges.iter().position(|range| *range == input.source_range)
+                        }),
                         unlabeled_arg: args
                             .unlabeled_kw_arg_unconverted()
                             .map(|arg| OpArg::new(op_from_kcl_value(&arg.value), arg.source_range)),
                         labeled_args: op_labeled_args,
                     },
-                    node_path: NodePath::placeholder(),
+                    // A cached function body can be outside the slice executed this time.
+                    node_path: if args.ctx.node_path_format == super::NodePathFormat::Current {
+                        args.node_path.clone().unwrap_or_default()
+                    } else {
+                        NodePath::placeholder()
+                    },
                     source_range: callsite,
                 });
 

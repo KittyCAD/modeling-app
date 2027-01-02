@@ -22,6 +22,7 @@ export function useCalculateKclExpression({
   value,
   initialVariableName: valueName = '',
   sourceRange,
+  variableType = 'number',
   selectionRanges,
   rustContext,
   code,
@@ -32,18 +33,19 @@ export function useCalculateKclExpression({
   value: string
   initialVariableName?: string
   sourceRange?: SourceRange
+  variableType?: 'number' | 'scalar'
   selectionRanges: Selections
   rustContext: KclExpressionRuntime
   code: string
   ast: Node<Program>
   variables: VariableMap
-  options?: { allowArrays?: boolean; allowStringArrays?: boolean }
+  options?: Parameters<typeof getCalculatedKclExpressionValue>[2]
 }): {
   inputRef: React.RefObject<HTMLInputElement | null>
   setInputRef: React.RefCallback<HTMLInputElement>
   valueNode: Expr | null
   calcResult: string
-  prevVariables: PrevVariable<unknown>[]
+  prevVariables: PrevVariable[]
   newVariableName: string
   isNewVariableNameUnique: boolean
   newVariableInsertIndex: number
@@ -78,8 +80,14 @@ export function useCalculateKclExpression({
   // evaluating once with an empty scope and again after an effect fills it.
   const availableVarInfo = useMemo(
     () =>
-      findAllPreviousVariables(ast, variables, endingSourceRange, wasmInstance),
-    [ast, variables, endingSourceRange, wasmInstance]
+      findAllPreviousVariables(
+        ast,
+        variables,
+        endingSourceRange,
+        wasmInstance,
+        variableType
+      ),
+    [ast, variables, endingSourceRange, wasmInstance, variableType]
   )
   const [insertIndex, setInsertIndex] = useState(0)
   const [valueNode, setValueNode] = useState<Expr | null>(null)

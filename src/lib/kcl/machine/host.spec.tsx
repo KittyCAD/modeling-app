@@ -1,10 +1,21 @@
 import { runCommand } from '@src/lib/commands/operation'
+import { getAllOperations } from '@src/lang/wasm'
+import { isFunctionCallOperation } from '@src/lib/operations'
+import { prepareToEditFunctionCall } from '@src/lib/operations'
+import { getKclCommandValue } from '@src/lib/testHelpers'
+import { createCodeSurface } from '@src/lib/editors/codeSurface'
+import { undoDepth } from '@codemirror/commands'
 import { StateEffect } from '@codemirror/state'
 import { correspondenceCodeExtension } from '@src/lib/kcl/correspondence/codeExtension'
 import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { createProjectForTest } from '@src/unitTestUtils'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
+import {
+  closeCompletion,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
   EditorAreaGroup,
@@ -55,10 +66,11 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { Sprite, Vector2, Vector3 } from 'three'
-import { assert, expect, it, vi } from 'vitest'
+import { assert, expect, it, onTestFinished, vi } from 'vitest'
 vi.mock('@src/lib/browserSaveFile', () => ({
   browserSaveFile: vi.fn(async () => {}),
 }))
@@ -250,6 +262,455 @@ it.each(['standalone', 'project'])(
     }
   }
 )
+
+async function openFunctionTree(
+  source: string,
+  imports: Record<string, string> = {}
+) {
+  const opened = await openMachineTestView('local', source, { imports })
+  const { view, owner, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.context.viewExecution.state,
+  })
+  const calls = getAllOperations(execution.state.peek().operations).filter(
+    isFunctionCallOperation
+  )
+  const openModeling = vi.fn()
+  onTestFinished(async () => {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  })
+  // Some tests reproduce stale cached ranges before the tree first renders.
+  async function mount() {
+    await act(async () =>
+      render(
+        <Suspense fallback={<p>Loading</p>}>
+          <ModelingFeatureTree
+            owner={owner}
+            context={behavior}
+            execution={execution.state}
+            revealSource={vi.fn()}
+            fileOperations={deps.fileOperations}
+            openModeling={openModeling}
+          />
+          <MachineModelingView owner={owner} context={behavior} />
+        </Suspense>
+      )
+    )
+  }
+  function attachCodeView() {
+    const code = new EditorView({ doc: source, parent: document.body })
+    Object.assign(behavior.view, { codeView: signal(code) })
+    onTestFinished(() => code.destroy())
+    return code
+  }
+  return { ...opened, calls, execution, mount, openModeling, attachCodeView }
+}
+
+const functionRow = (name: RegExp) => screen.findByRole('button', { name })
+
+const posts = `@settings(kclVersion = 3.0)
+fn post(height) {
+  length = height * 2
+  return length
+}
+pillar = post(height = 10mm)
+second = post(height = 40mm)`
+
+it('switches drafts and reveals the right call even when both cached ranges point to the second call', async () => {
+  const { calls, mount, attachCodeView, openModeling } =
+    await openFunctionTree(posts)
+  const code = attachCodeView()
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  fireEvent.doubleClick(await functionRow(/pillar Function call/))
+  await screen.findByRole('region', { name: 'Edit post' })
+  expect(openModeling).toHaveBeenCalledOnce()
+  const height = () => screen.getByRole('textbox', { name: /height/i })
+  expect(height()).toHaveTextContent('10mm')
+  expect(code.state.selection.main.head).toBe(
+    posts.indexOf('post(height = 10mm)')
+  )
+  await act(async () =>
+    fireEvent.doubleClick(await functionRow(/second Function call/))
+  )
+  expect(height()).toHaveTextContent('40mm')
+  expect(code.state.selection.main.head).toBe(
+    posts.indexOf('post(height = 40mm)')
+  )
+})
+
+it('highlights a moved call without selecting geometry and respects shift-click', async () => {
+  const { calls, mount, owner, view } = await openFunctionTree(posts)
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  const row = await functionRow(/pillar Function call/)
+  const item = row.closest('[data-testid="feature-tree-operation-item"]')
+  const selection = () => owner.actor.getSnapshot().context.selectionRanges
+  const id = owner.rust.defaultPlanes?.xy
+  assert(id)
+  await act(async () =>
+    owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'defaultPlaneSelection',
+        selection: { name: 'XY', id },
+      },
+    })
+  )
+  const plane = selection()
+  owner.model.setIsShiftDown(true)
+  fireEvent.click(row)
+  expect(selection()).toBe(plane)
+  owner.model.setIsShiftDown(false)
+  fireEvent.click(row)
+  expect(item).toHaveClass('bg-primary/25')
+  fireEvent.contextMenu(row)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'View KCL source code' })
+  )
+  expect(selection()).toEqual({ graphSelections: [], otherSelections: [] })
+  await act(async () => owner.actor.send({ type: 'Delete selection' }))
+  expect(view.editor.contents.peek()).toBe(posts)
+  await act(async () =>
+    owner.actor.send({
+      type: 'Set selection',
+      data: { selectionType: 'singleCodeCursor', selection: {} },
+    })
+  )
+  expect(item).not.toHaveClass('bg-primary/25')
+})
+
+it('selects the owning callback call and blocks Remove when its cached range points at another row', async () => {
+  const source = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(@height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+a = map([5mm], f = post)
+b = map([6mm], f = post)`
+  const { calls, mount, attachCodeView, owner, view } =
+    await openFunctionTree(source)
+  const code = attachCodeView()
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  const firstRow = await functionRow(/a Function call/)
+  await act(async () => fireEvent.doubleClick(firstRow))
+  expect(code.state.selection.main.head).toBe(source.indexOf('map([5mm]'))
+  expect(screen.queryByRole('region', { name: /Edit post/ })).toBeNull()
+  fireEvent.contextMenu(firstRow)
+  expect(await screen.findByTestId('context-menu-delete')).toBeDisabled()
+  await act(async () => owner.actor.send({ type: 'Delete selection' }))
+  expect(view.editor.contents.peek()).toBe(source)
+})
+
+it('removes a Unicode-prefixed call from its menu without touching an earlier sketch', async () => {
+  const source = `@settings(kclVersion = 3.0)
+fn post(height) {
+  h = height * 2
+  return h
+}
+// ééééééééééééééééééééééé
+s = sketch(on = XY) {}
+a = post(height = 100)
+keep = 1`
+  const { mount, owner, view } = await openFunctionTree(source)
+  await mount()
+  const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+  const callRow = await functionRow(/a Function call/)
+  fireEvent.click(callRow)
+  fireEvent.contextMenu(callRow)
+  expect(await screen.findByTestId('context-menu-delete')).toBeEnabled()
+  await act(async () => owner.actor.send({ type: 'Delete selection' }))
+  expect(deleteSketch).not.toHaveBeenCalled()
+  expect(view.editor.contents.peek()).toBe(source)
+  fireEvent.click(screen.getByTestId('context-menu-delete'))
+  await waitFor(() =>
+    expect(view.editor.contents.peek()).not.toContain('a = post(height = 100)')
+  )
+  expect(view.editor.contents.peek()).toContain('s = sketch(on = XY) {')
+  expect(view.editor.contents.peek()).toContain('keep = 1')
+})
+
+it('clears a selected sketch when an unresolved function row is clicked', async () => {
+  const source = `@settings(kclVersion = 3.0)
+fn makeCoil(height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+s = sketch(on = XY) { circle(center = [0mm, 0mm], start = [5mm, 0mm]) }
+a = makeCoil(height = 10mm)`
+  const { calls, mount, owner, view } = await openFunctionTree(source)
+  calls[0].nodePath.steps = []
+  await mount()
+  const sketch = [...owner.model.artifactGraph.values()].find(
+    (artifact) => artifact.type === 'sketchBlock'
+  )
+  assert(sketch)
+  await act(async () => {
+    owner.actor.send({
+      type: 'Set selection',
+      data: {
+        selectionType: 'completeSelection',
+        selection: {
+          graphSelections: [{ artifact: sketch, codeRef: sketch.codeRef }],
+          otherSelections: [],
+        },
+      },
+    })
+  })
+  expect(
+    owner.actor.getSnapshot().context.selectionRanges.graphSelections.length
+  ).toBeGreaterThan(0)
+  const deleteSketch = vi.spyOn(owner.model.rustContext, 'deleteSketch')
+  fireEvent.click(
+    screen.getByRole('button', { name: /makeCoil Function call/ })
+  )
+  expect(owner.actor.getSnapshot().context.selectionRanges).toEqual({
+    graphSelections: [],
+    otherSelections: [],
+  })
+  await act(async () => owner.actor.send({ type: 'Delete selection' }))
+  expect(deleteSketch).not.toHaveBeenCalled()
+  expect(view.editor.contents.peek()).toBe(source)
+})
+
+async function showSuggestions(name: RegExp) {
+  const field = await screen.findByRole('textbox', { name })
+  const input = EditorView.findFromDOM(field)
+  assert(input)
+  await act(async () => {
+    input.dispatch({
+      changes: { from: 0, to: input.state.doc.length, insert: '' },
+    })
+  })
+  input.focus()
+  startCompletion(input)
+  return input
+}
+
+it.each([
+  ['without a final newline', ''],
+  ['with a final newline', '\n'],
+])('suggests only earlier scalars for a moved call %s', async (_, end) => {
+  const { calls, mount } = await openFunctionTree(
+    `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height, enabled, caption) {
+  length = height * 2
+  return length
+}
+earlier = 3mm
+isVisible = true
+title = "Post"
+sizes = [1, 2]
+pillar = post(height = 10mm, enabled = false, caption = "A")
+later = 50mm
+second = post(height = 40mm, enabled = true, caption = "B")${end}`
+  )
+  calls[0].sourceRange = calls[1].sourceRange
+  await mount()
+  fireEvent.doubleClick(await functionRow(/pillar Function call/))
+  for (const name of [/height/i, /enabled/i, /caption/i]) {
+    const input = await showSuggestions(name)
+    await waitFor(() =>
+      expect(
+        currentCompletions(input.state)
+          .map(({ label }) => label)
+          .sort()
+      ).toEqual(['earlier', 'isVisible', 'title'])
+    )
+    closeCompletion(input)
+  }
+})
+
+it('blocks object commands when a call has moved beyond its cached range', async () => {
+  const { calls, mount } = await openFunctionTree(
+    `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn makeCoil(height) {
+  return helix(revolutions = 5, angleStart = 0, radius = 3mm, length = height, axis = Z)
+}
+coil = makeCoil( height = 10mm)`
+  )
+  // Simulate the cached range before the space was inserted.
+  const [start, end, moduleId] = calls[0].sourceRange
+  calls[0].sourceRange = [start, end - 1, moduleId]
+  await mount()
+  fireEvent.contextMenu(await functionRow(/coil Function call/))
+  for (const action of [
+    'set-appearance',
+    'set-translate',
+    'set-rotate',
+    'set-scale',
+    'clone',
+    'delete',
+  ]) {
+    expect(await screen.findByTestId(`context-menu-${action}`)).toBeDisabled()
+  }
+})
+
+it('does not show a global value for a shadowed function argument suggestion', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) {
+  h = height
+  return h
+}
+width = 50mm
+result = if true {
+  width = 2mm
+  post(height = 10mm)
+} else { 0mm }`
+  const { view, native, mount } = await openFunctionTree(code)
+  view.context.render = vi.fn(async () => {
+    await native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+      ]),
+    })
+  })
+  await mount()
+  fireEvent.doubleClick(await functionRow(/Function call/))
+  const input = await showSuggestions(/height/i)
+  await waitFor(() =>
+    expect(currentCompletions(input.state).map(({ label }) => label)).toContain(
+      'width'
+    )
+  )
+  expect(
+    currentCompletions(input.state).find(({ label }) => label === 'width')
+      ?.detail
+  ).toBeUndefined()
+  closeCompletion(input)
+  await act(async () => {
+    input.dispatch({ changes: { from: 0, to: 0, insert: 'width' } })
+  })
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeEnabled()
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+  })
+  await waitFor(() =>
+    expect(view.editor.contents.peek()).toContain('post(height = width)')
+  )
+  await waitFor(() =>
+    expect(native.state.peek().variables.result).toMatchObject({ value: 2 })
+  )
+})
+
+async function prepareHeightEdit(
+  tree: Awaited<ReturnType<typeof openFunctionTree>>,
+  render: () => Promise<void>
+) {
+  const { calls, owner, view, execution, deps } = tree
+  const edit = await prepareToEditFunctionCall({
+    operation: calls[0],
+    kclManager: owner.model,
+    owningView: {
+      editor: view.editor,
+      render,
+      isCurrent: () => !execution.state.peek().readOnly,
+    },
+  })
+  if (edit instanceof Error) throw edit
+  const value = await getKclCommandValue(
+    '120mm',
+    await owner.model.wasmInstancePromise,
+    owner.rust
+  )
+  const values = { argument0: value }
+  expect(
+    await edit.command.reviewValidation?.({
+      ...deps.commands.actor.getSnapshot().context,
+      argumentsToSubmit: values,
+    })
+  ).toBeUndefined()
+  return () => runCommand(edit.command, values)
+}
+
+it('renders a submitted function edit from the shared document across two code views', async () => {
+  const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn post(height) { return height }
+pillar = post(height = 10mm)
+last = 30mm`
+  const tree = await openFunctionTree(code)
+  const { owner, view, native, behavior } = tree
+  const makeCodeView = () =>
+    createCodeSurface(
+      {
+        editor: view.editor,
+        instance: behavior.view,
+        onDispose: onTestFinished,
+      },
+      signal([]),
+      (run) => run()
+    ).view
+  const firstCode = makeCodeView()
+  const secondCode = makeCodeView()
+  const lastStart = code.indexOf('last')
+  firstCode.dispatch({ selection: { anchor: code.indexOf('pillar') } })
+  secondCode.dispatch({
+    selection: { anchor: lastStart, head: lastStart + 4 },
+  })
+  Object.assign(behavior.settings.current.value.textEditor, {
+    automaticallyRender: { current: false },
+  })
+  const revision = native.executionRevision.peek()
+  const renderModel = vi.fn(async () => {
+    await owner.dispose()
+    await native.execute({
+      src: '/main.kcl',
+      files: new Map([
+        ['/main.kcl', new TextEncoder().encode(view.editor.contents.peek())],
+      ]),
+    })
+  })
+  const submit = await prepareHeightEdit(tree, renderModel)
+  expect(await submit()).toBeUndefined()
+  const edited = code.replace('post(height = 10mm)', 'post(height = 120mm)')
+  expect(view.editor.contents.peek()).toBe(edited)
+  expect(firstCode.state.selection.main.head).toBe(code.indexOf('pillar'))
+  expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+  expect(secondCode.state.selection.main.to).toBe(edited.indexOf('last') + 4)
+  expect(renderModel).toHaveBeenCalledOnce()
+  expect(native.executionRevision.peek()).toBe(revision + 1)
+  expect(native.state.peek().variables.pillar).toMatchObject({ value: 120 })
+  expect(view.editor.undo()).toBe(true)
+  expect(view.editor.contents.peek()).toBe(code)
+  expect(secondCode.state.selection.main.from).toBe(lastStart)
+  expect(view.editor.redo()).toBe(true)
+  expect(view.editor.contents.peek()).toBe(edited)
+  expect(secondCode.state.selection.main.from).toBe(edited.indexOf('last'))
+})
+
+it('rejects a prepared function edit when an imported source makes the view stale', async () => {
+  const code = `@settings(kclVersion = 3.0)
+import post from "post.kcl"
+pillar = post(height = 10mm)`
+  const definition = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+export fn post(height) { return height }`
+  const tree = await openFunctionTree(code, { '/post.kcl': definition })
+  const { view, native, execution } = tree
+  const renderModel = vi.fn(async () => {})
+  const submit = await prepareHeightEdit(tree, renderModel)
+  const history = undoDepth(view.editor.state)
+  const revision = native.executionRevision.peek()
+  // An imported-file change marks this view stale even if main.kcl is untouched.
+  view.areaState.value = { ...view.areaState.peek(), stale: true }
+  expect(execution.state.peek().readOnly).toBe(true)
+  expect(await submit()).toBeInstanceOf(Error)
+  expect(view.editor.contents.peek()).toBe(code)
+  expect(undoDepth(view.editor.state)).toBe(history)
+  expect(native.executionRevision.peek()).toBe(revision)
+  expect(renderModel).not.toHaveBeenCalled()
+})
 
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()

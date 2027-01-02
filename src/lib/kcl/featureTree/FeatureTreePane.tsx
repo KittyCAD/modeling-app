@@ -26,8 +26,11 @@ import {
   findOperationPlaneArtifact,
   isOffsetPlane,
 } from '@src/lang/queryAst'
-import { sourceRangeFromRust } from '@src/lang/sourceRange'
-import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
+import { sourceRangeFromRust, sourceRangesEqual } from '@src/lang/sourceRange'
+import {
+  getArtifactFromRange,
+  getFaceCodeRef,
+} from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import {
   base64Decode,
@@ -47,6 +50,9 @@ import {
   type FunctionDefinition,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
+  type FunctionCallOperation,
+  getFunctionCallNode,
+  isFunctionCallOperation,
   getOperationCalculatedDisplay,
   getOperationLabel,
   getOperationVariableName,
@@ -103,9 +109,24 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { routerService } from '@src/lib/navigation/registry/contract'
 
+const sourceRangeKey = (range: SourceRange) => range.join(':')
+
+export function clearFeatureTreeSelection(
+  actor: OperationProps['modelingActor']
+) {
+  actor.send({
+    type: 'Set selection',
+    data: {
+      selectionType: 'completeSelection',
+      selection: { graphSelections: [], otherSelections: [] },
+    },
+  })
+}
+
 export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
+  editFunctionCall?: (operation: FunctionCallOperation) => Promise<void>
   isOperationSelected?: (operation: Operation | FunctionDefinition) => boolean
   openModeling?: () => void
 }
@@ -380,7 +401,7 @@ export interface FeatureTreeContentProps {
   modelingState: ReturnType<typeof useModelingContext>['state']
   modelingSend: ReturnType<typeof useModelingContext>['send']
   engineCommandManager: ConnectionManager
-  selectOperation: (sourceRange: SourceRange) => void
+  selectOperation: (sourceRange: SourceRange, sourceOnly?: boolean) => void
   editorSelection: EditorSelection
 }
 
@@ -419,6 +440,20 @@ export function FeatureTreeContents({
     () => getHideOperations(getAllOperations(operations)),
     [operations]
   )
+  const artifactGraph = systemDeps.kclManager.artifactGraph
+  const sketchArtifactRanges = useMemo(() => {
+    const ranges = new Set<string>()
+    for (const artifact of artifactGraph.values()) {
+      if (
+        artifact.type === 'sketchBlock' ||
+        artifact.type === 'sketchBlockConstraint'
+      ) {
+        const range = getFaceCodeRef(artifact)?.range
+        if (range) ranges.add(sourceRangeKey(range))
+      }
+    }
+    return ranges
+  }, [artifactGraph])
 
   return (
     <div className="relative">
@@ -498,6 +533,7 @@ export function FeatureTreeContents({
                 engineCommandManager={engineCommandManager}
                 onSelect={selectOperation}
                 visibilityOperations={visibilityOperations}
+                sketchArtifactRanges={sketchArtifactRanges}
                 editorSelection={editorSelection}
                 liveLatestOperationKey={liveLatestOperationKey}
               />
@@ -624,8 +660,9 @@ interface OperationProps {
   systemDeps: SystemDeps
   engineCommandManager: ConnectionManager
   modelingActor: ReturnType<typeof useModelingContext>['actor']
-  onSelect: (sourceRange: SourceRange) => void
+  onSelect: (sourceRange: SourceRange, sourceOnly?: boolean) => void
   visibilityOperations: Operation[]
+  sketchArtifactRanges?: ReadonlySet<string>
   editorSelection: EditorSelection
   size?: 'default' | 'sm'
   isModuleOwned?: boolean
@@ -753,7 +790,7 @@ async function prepareFeatureTreeEditCommand({
  * for an operation in the feature tree.
  */
 export const OperationItem = ({
-  item,
+  item: operation,
   rowHost,
   code,
   isStaleReference = false,
@@ -766,6 +803,7 @@ export const OperationItem = ({
   isModuleOwned = false,
   referenceModuleId,
   visibilityOperations,
+  sketchArtifactRanges,
   editorSelection,
   liveLatestOperationKey,
 }: OperationProps) => {
@@ -776,13 +814,48 @@ export const OperationItem = ({
   const liveAst = kclManager.astSignal.value
   const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
   const wasmInstance = use(kclManager.wasmInstancePromise)
-  const name = getOperationLabel(item)
+  const localCall =
+    rowHost.editFunctionCall &&
+    !isModuleOwned &&
+    !isStaleReference &&
+    isFunctionCallOperation(operation) &&
+    operation.sourceRange[2] === ROOT_MODULE_ID
+      ? operation
+      : undefined
+  const resolvedCall = useMemo(() => {
+    if (!localCall) return
+    const node = getFunctionCallNode(localCall, ast, wasmInstance)
+    if (node)
+      return { ...localCall, sourceRange: topLevelRange(node.start, node.end) }
+  }, [localCall, ast, wasmInstance])
+  const item = resolvedCall ?? operation
+  const unresolvedCall = !!localCall && !resolvedCall
+
   // Imported rows cannot select text in the active file.
   const sourceRange =
     !isModuleOwned &&
     'sourceRange' in item &&
     sourceRangeToUtf16(sourceRangeFromRust(item.sourceRange), kclManager.code)
-  const isLiveLatest = liveLatestOperationKey === getOperationKey(item)
+
+  // A rendered artifact may still point to the old byte offsets. Source
+  // navigation remains safe, but selecting that geometry can delete a sketch.
+  const cannotRemoveCall =
+    !!localCall &&
+    (!resolvedCall ||
+      !sourceRangesEqual(localCall.sourceRange, resolvedCall.sourceRange) ||
+      !!sketchArtifactRanges?.has(sourceRangeKey(resolvedCall.sourceRange)))
+  const sourceOnlyCall =
+    cannotRemoveCall ||
+    !!(
+      resolvedCall &&
+      sourceRange &&
+      sourceRange[0] !== resolvedCall.sourceRange[0]
+    )
+  const staleObjectCommandReason = sourceOnlyCall
+    ? 'This call cannot safely use cached geometry. Use the code editor for this command.'
+    : undefined
+  const name = getOperationLabel(item)
+  const isLiveLatest = liveLatestOperationKey === getOperationKey(operation)
   const isEditorSelected = useMemo(() => {
     if (!sourceRange) {
       return false
@@ -828,6 +901,10 @@ export const OperationItem = ({
       if (isModuleOwned) {
         return
       }
+      if (unresolvedCall) {
+        if (!kclManager.isShiftDown) clearFeatureTreeSelection(modelingActor)
+        return
+      }
       const sketchSelectionContext = getFeatureTreeSketchSelectionContext({
         modelingActor,
       })
@@ -845,14 +922,26 @@ export const OperationItem = ({
         if (item.type === 'GroupEnd') {
           return
         }
-        onSelect(sourceRangeFromRust(item.sourceRange))
+        onSelect(sourceRangeFromRust(item.sourceRange), sourceOnlyCall)
       }
     },
-    [isModuleOwned, modelingActor, onSelect, item, kclManager]
+    [
+      isModuleOwned,
+      unresolvedCall,
+      modelingActor,
+      onSelect,
+      item,
+      sourceOnlyCall,
+      kclManager,
+    ]
   )
 
   const viewOperationSource = useCallback(
     async (providedSourceRange?: SourceRange) => {
+      if (unresolvedCall && providedSourceRange === undefined) {
+        toast.error('Render your changes before selecting this function call.')
+        return
+      }
       if (item.type === 'GroupEnd') {
         return
       }
@@ -864,11 +953,17 @@ export const OperationItem = ({
             : item.sourceRange)
       )
     },
-    [item, revealSource]
+    [item, unresolvedCall, revealSource]
   )
 
   const enterEditFlow = useCallback(() => {
     if (isModuleOwned) {
+      return
+    }
+    if (localCall) {
+      selectOperation()
+        .then(() => rowHost.editFunctionCall?.(localCall))
+        .catch((e) => toast.error(err(e) ? e.message : String(e)))
       return
     }
     if (
@@ -915,6 +1010,7 @@ export const OperationItem = ({
   }, [
     isModuleOwned,
     item,
+    localCall,
     modelingActor,
     commandBarActor,
     selectOperation,
@@ -972,7 +1068,10 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Scale', groupId: 'modeling' })
+          selectCommand(commandBarActor, {
+            name: 'Scale',
+            groupId: 'modeling',
+          })
         }
       })
       .catch((e) => toast.error(e))
@@ -983,7 +1082,10 @@ export const OperationItem = ({
     selectOperation()
       .then(() => {
         if (item.type === 'StdLibCall' || item.type === 'GroupBegin') {
-          selectCommand(commandBarActor, { name: 'Clone', groupId: 'modeling' })
+          selectCommand(commandBarActor, {
+            name: 'Clone',
+            groupId: 'modeling',
+          })
         }
       })
       .catch((e) => toast.error(e))
@@ -998,11 +1100,21 @@ export const OperationItem = ({
       item.type === 'GroupBegin' ||
       item.type === 'VariableDeclaration'
     ) {
-      const maybeArtifact =
-        getArtifactFromRange(item.sourceRange, kclManager.artifactGraph) ??
-        undefined
+      const artifact = getArtifactFromRange(
+        item.sourceRange,
+        kclManager.artifactGraph
+      )
+      if (
+        cannotRemoveCall ||
+        (localCall &&
+          (artifact?.type === 'sketchBlock' ||
+            artifact?.type === 'sketchBlockConstraint'))
+      ) {
+        toast.error('Remove this function call in the code editor.')
+        return
+      }
       sendDeleteCommand({
-        artifact: maybeArtifact,
+        artifact: artifact ?? undefined,
         targetSourceRange: item.sourceRange,
         systemDeps,
       }).catch((e) => {
@@ -1122,6 +1234,7 @@ export const OperationItem = ({
           : []),
         ...(item.type === 'StdLibCall' ||
         item.type === 'VariableDeclaration' ||
+        localCall ||
         (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
           ? [
               <ContextMenuItem
@@ -1142,6 +1255,7 @@ export const OperationItem = ({
           ? [
               <ContextMenuItem
                 disabled={
+                  sourceOnlyCall ||
                   !(
                     (item.type === 'GroupBegin' &&
                       item.group.type === 'FunctionCall') ||
@@ -1149,6 +1263,7 @@ export const OperationItem = ({
                       stdLibMap[item.name]?.supportsAppearance)
                   )
                 }
+                disabledReason={staleObjectCommandReason}
                 onClick={enterAppearanceFlow}
                 data-testid="context-menu-set-appearance"
               >
@@ -1161,10 +1276,12 @@ export const OperationItem = ({
               <ContextMenuItem
                 onClick={enterTranslateFlow}
                 data-testid="context-menu-set-translate"
+                disabledReason={staleObjectCommandReason}
                 disabled={
-                  item.type !== 'GroupBegin' &&
-                  !stdLibMap[item.name]?.supportsTransform &&
-                  !stdLibMap[item.name]?.supportsTranslate
+                  sourceOnlyCall ||
+                  (item.type !== 'GroupBegin' &&
+                    !stdLibMap[item.name]?.supportsTransform &&
+                    !stdLibMap[item.name]?.supportsTranslate)
                 }
               >
                 Translate
@@ -1172,10 +1289,12 @@ export const OperationItem = ({
               <ContextMenuItem
                 onClick={enterRotateFlow}
                 data-testid="context-menu-set-rotate"
+                disabledReason={staleObjectCommandReason}
                 disabled={
-                  item.type !== 'GroupBegin' &&
-                  !stdLibMap[item.name]?.supportsTransform &&
-                  !stdLibMap[item.name]?.supportsRotate
+                  sourceOnlyCall ||
+                  (item.type !== 'GroupBegin' &&
+                    !stdLibMap[item.name]?.supportsTransform &&
+                    !stdLibMap[item.name]?.supportsRotate)
                 }
               >
                 Rotate
@@ -1183,10 +1302,12 @@ export const OperationItem = ({
               <ContextMenuItem
                 onClick={enterScaleFlow}
                 data-testid="context-menu-set-scale"
+                disabledReason={staleObjectCommandReason}
                 disabled={
-                  item.type !== 'GroupBegin' &&
-                  !stdLibMap[item.name]?.supportsTransform &&
-                  !stdLibMap[item.name]?.supportsScale
+                  sourceOnlyCall ||
+                  (item.type !== 'GroupBegin' &&
+                    !stdLibMap[item.name]?.supportsTransform &&
+                    !stdLibMap[item.name]?.supportsScale)
                 }
               >
                 Scale
@@ -1194,9 +1315,11 @@ export const OperationItem = ({
               <ContextMenuItem
                 onClick={enterCloneFlow}
                 data-testid="context-menu-clone"
+                disabledReason={staleObjectCommandReason}
                 disabled={
-                  item.type !== 'GroupBegin' &&
-                  !stdLibMap[item.name]?.supportsTransform
+                  sourceOnlyCall ||
+                  (item.type !== 'GroupBegin' &&
+                    !stdLibMap[item.name]?.supportsTransform)
                 }
               >
                 Clone
@@ -1211,6 +1334,12 @@ export const OperationItem = ({
                 onClick={deleteOperation}
                 hotkey="Delete"
                 data-testid="context-menu-delete"
+                disabled={cannotRemoveCall}
+                disabledReason={
+                  cannotRemoveCall
+                    ? 'This call cannot safely use cached geometry. Remove it in the code editor.'
+                    : undefined
+                }
               >
                 Remove operation
               </ContextMenuItem>,
@@ -1219,7 +1348,16 @@ export const OperationItem = ({
       ]
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [item, isModuleOwned, isStaleReference, viewOperationSource]
+    [
+      item,
+      isModuleOwned,
+      isStaleReference,
+      viewOperationSource,
+      localCall,
+      cannotRemoveCall,
+      sourceOnlyCall,
+      enterEditFlow,
+    ]
   )
 
   const enabled = (!sketchNoFace || isOffsetPlane(item)) && !isStaleReference

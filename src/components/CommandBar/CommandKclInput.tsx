@@ -151,6 +151,7 @@ export function CommandKclInput({
   const completionSourceRange = useMemo<SourceRange>(
     () =>
       sourceRangeForPrevVariables ||
+      arg.completionSourceRange ||
       selectionRanges.graphSelections[0]?.codeRef?.range || [
         kclManager.codeSignal.value.length,
         kclManager.codeSignal.value.length,
@@ -159,6 +160,7 @@ export function CommandKclInput({
     [
       kclManager.ast.moduleId,
       kclManager.codeSignal.value.length,
+      arg.completionSourceRange,
       selectionRanges.graphSelections,
       sourceRangeForPrevVariables,
     ]
@@ -212,8 +214,8 @@ export function CommandKclInput({
   const allowArrays = arg.allowArrays ?? false
   const allowStringArrays = arg.allowStringArrays ?? false
   const options = useMemo(
-    () => ({ allowArrays, allowStringArrays }),
-    [allowArrays, allowStringArrays]
+    () => ({ allowArrays, allowStringArrays, parseOnly: arg.parseOnly }),
+    [allowArrays, allowStringArrays, arg.parseOnly]
   )
 
   const {
@@ -229,6 +231,7 @@ export function CommandKclInput({
     value: kclValue,
     initialVariableName,
     sourceRange: completionSourceRange,
+    variableType: arg.suggestScalarNames ? 'scalar' : 'number',
     selectionRanges,
     rustContext: kclManager.rustContext,
     code: kclManager.codeSignal.value,
@@ -238,6 +241,7 @@ export function CommandKclInput({
   })
 
   const varMentionData: Completion[] = prevVariables.map((v) => {
+    if (arg.suggestScalarNames) return { label: v.key }
     const roundedWithUnits = (() => {
       if (typeof v.value !== 'number' || !v.ty) {
         return undefined
@@ -416,7 +420,11 @@ export function CommandKclInput({
 
   const isEmpty = value.trim() === ''
   const canUseUncalculatedValue =
-    Boolean(arg.allowUncalculated) && valueNode !== null
+    Boolean(arg.allowUncalculated || arg.parseOnly) && valueNode !== null
+  const showCalculation =
+    calcResult !== 'NAN' ||
+    !canUseUncalculatedValue ||
+    Boolean(arg.valueSummary)
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
@@ -542,7 +550,7 @@ export function CommandKclInput({
               : styles.compactEditor
           }
         />
-        {(inline || !isEmpty) && (
+        {(inline || !isEmpty) && showCalculation && (
           <span
             className={inline ? 'contents' : 'flex items-center gap-1 text-xs'}
           >
