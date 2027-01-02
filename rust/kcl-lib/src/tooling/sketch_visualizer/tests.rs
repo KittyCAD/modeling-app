@@ -34,6 +34,25 @@ async fn exec_outcome_renders_sketch_png_separately_from_constraint_report() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn missing_endpoint_fails_measurement_but_allows_preview() {
+    let mut outcome = execute_visualizer_kcl(&sketch_visualizer_test_root().join("connected_profile/input.kcl")).await;
+    for object in &mut outcome.scene_objects {
+        if let kcl_api::ObjectKind::Segment {
+            segment: kcl_api::Segment::Line(line),
+        } = &mut object.kind
+        {
+            line.start = kcl_api::ObjectId(usize::MAX);
+            break;
+        }
+    }
+    assert!(matches!(
+        outcome.sketch_polylines_mm("profile", None),
+        Err(super::SketchVisualizationError::MissingSegmentPoint { .. })
+    ));
+    outcome.render_sketch_png("profile").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn duplicate_names_require_an_explicit_instance() {
     use crate::tooling::sketch_visualizer::SketchVisualizationError;
 

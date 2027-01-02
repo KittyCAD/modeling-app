@@ -30,6 +30,8 @@ pub enum SketchVisualizationError {
     InstanceNotFound { name: String, index: usize, count: usize },
     #[error("object id {id} was missing from the execution scene objects")]
     MissingObject { id: usize },
+    #[error("cannot measure sketch segment {id} because a point is missing")]
+    MissingSegmentPoint { id: usize },
     #[error("failed to encode sketch visualization PNG: {0}")]
     Image(#[from] image::ImageError),
 }

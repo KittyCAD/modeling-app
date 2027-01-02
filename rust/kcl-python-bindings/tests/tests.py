@@ -796,6 +796,22 @@ async def test_kcl_mock_execute():
 
 
 @pytest.mark.asyncio
+async def test_sketch_polylines_mm():
+    outcome = await kcl.mock_execute_code("""
+@settings(kclVersion = 3.0, defaultLengthUnit = cm)
+profile = sketch(on = XY) {
+    a = line(start = [0, 0], end = [4, 2])
+    b = line(start = [4cm, 2cm], end = [0mm, 20mm])
+    guide = line(start = [0, 0], end = [4, 0], construction = true)
+}
+""")
+    assert outcome.sketch_polylines_mm("profile") == [
+        [(0, 0), (40, 20)],
+        [(40, 20), (0, 20)],
+    ]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("use_session", [False, True])
 async def test_duplicate_sketch_instances(use_session) -> None:
     fixture = os.path.join(
@@ -815,6 +831,9 @@ async def test_duplicate_sketch_instances(use_session) -> None:
     ]
     assert all(png.startswith(b"\x89PNG\r\n\x1a\n") for png in images)
     assert images[0] != images[1]
+    assert outcome.sketch_polylines_mm("profile", instance_index=1) == [
+        [(0, 0), (20, 10.5)]
+    ]
     with pytest.raises(Exception, match="out of range"):
         outcome.render_sketch_png("profile", instance_index=2)
     with pytest.raises(OverflowError):
