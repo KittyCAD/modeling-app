@@ -25,10 +25,41 @@ describe('wasm utils', () => {
     native.default.mockResolvedValue(undefined)
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response(new ArrayBuffer(8)))
+      vi.fn(async () => new Response(new ArrayBuffer(8)))
     )
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('measures WASM through runtime flag installation only in performance builds', async ({
+    onTestFinished,
+  }) => {
+    const marks = () =>
+      performance
+        .getEntriesByType('mark')
+        .map((entry) => entry.name)
+        .filter((name) => name.startsWith('zds.wasm.'))
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      performance.clearMarks('zds.wasm.start')
+      performance.clearMarks('zds.wasm.ready')
+    })
+    vi.stubEnv('VITE_INTERACTION_PERFORMANCE', undefined)
+    const { initialiseWasm } = await import('@src/lang/wasmUtils')
+    await initialiseWasm()
+    expect(marks()).toEqual([])
+
+    vi.stubEnv('VITE_INTERACTION_PERFORMANCE', '1')
+    const flags = Promise.withResolvers<undefined>()
+    mocks.notifyActiveWasmInstance.mockReturnValueOnce(flags.promise)
+    const loading = initialiseWasm()
+    await vi.waitFor(() =>
+      expect(mocks.notifyActiveWasmInstance).toHaveBeenCalledTimes(2)
+    )
+    expect(marks()).toEqual(['zds.wasm.start'])
+    flags.resolve(undefined)
+    await loading
+    expect(marks()).toEqual(['zds.wasm.start', 'zds.wasm.ready'])
+  })
 
   it('loads the generated wasm package and notifies listeners', async () => {
     const { initialiseWasm } = await import('@src/lang/wasmUtils')

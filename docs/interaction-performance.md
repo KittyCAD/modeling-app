@@ -21,9 +21,9 @@ These controls are chosen from core modeling workflows, not usage telemetry.
 Modeling starts with Code open and Files/Feature Tree closed, so Code runs
 close-then-open. Each cycle restores that layout without discarded setup clicks.
 The fixture is `rust/kcl-lib/tests/named_views_hide_extrude/input.kcl` from the
-selected harness. Large projects, file switching, typing, keyboard shortcuts,
-native menus, panel-header close buttons, camera motion, and completed modeling
-operations are not covered by this gate.
+selected harness. Large projects, switching files within one project, typing,
+keyboard shortcuts, native menus, panel-header close buttons, camera motion, and
+completed modeling operations are not covered by this gate.
 
 `definitions.ts` fixes the identities and 150 ms targets. `outcomes.ts` matches
 existing test IDs and pre-click toggle state, then checks usable content or
@@ -33,11 +33,9 @@ visible, enabled operation buttons; expanding a caret alone is insufficient.
 Transform opening requires usable Translate and Rotate choices. Extrude opening
 requires its visible selection prompt and enabled input, whose transparent overlay
 is intentional. Cancellation and search-palette closing have distinct identities.
-These are UI readiness endpoints, not engine-result measurements.
-The same collector and outcome definitions are
-built into both revisions. Candidate interaction annotations cannot change the
-comparison's coverage or expectations. Existing annotations are additionally
-checked by `zds/interaction-expectations`.
+These endpoints measure the readiness of individual controls.
+The same collector and outcome definitions are built into both revisions.
+Existing annotations are additionally checked by `zds/interaction-expectations`.
 
 - **Outcome latency** spans trusted pointerdown through the declared usable DOM
   outcome, observed after a rendering opportunity. This includes transitions and
@@ -51,10 +49,49 @@ checked by `zds/interaction-expectations`.
   coverage remains unavailable and makes the result inconclusive unless another
   stratum already demonstrates a regression. Both results fail the check.
 
-Normal release builds exclude the recorder, completion checks, and measurement
-API. Optimized test builds opt in with `VITE_INTERACTION_PERFORMANCE=1`; even then
-recording starts only when the harness requests it. There is no customer telemetry
-or application appearance change.
+Normal release builds exclude the recorder, completion checks, measurement API
+and navigation marks. Optimized test builds opt in with
+`VITE_INTERACTION_PERFORMANCE=1`. These builds record renderer WASM initialization
+and KCL execution in the browser performance timeline. The click recorder runs
+only when the harness requests it. There is no customer telemetry.
+
+## Project navigation
+
+Each Modeling comparison records three timelines in the same Electron process.
+The two local projects use the same KCL fixture and have distinct empty text
+files so a row from the previous project cannot satisfy Files readiness.
+
+| Journey | Time zero | First usable content |
+| --- | --- | --- |
+| Open | Trusted pointerdown on the project card in the loaded library | Visible, editable CodeMirror with project text in the controlled layout |
+| Reload | Start of a new renderer document on the project URL | Visible, enabled destination file row in the default Design layout |
+| Switch | Trusted pointerdown on the retained first tab after opening and settling the second project | Visible, enabled destination file row in Design |
+
+Open precedes the ordinary control workload. Reload and switch follow the final
+click capture so they cannot warm up scored controls or affect click counts.
+Reload includes a new renderer WASM initialization. The Electron main process
+and host caches are already warm. It does not measure application launch.
+
+Read `captures[].navigation` in `comparison.json` for the renderer timestamps
+relative to each origin, in milliseconds. The active tab label, usable content,
+connected viewport, enabled Extrude and settled local model are observed on
+animation frames. The connected viewport can first be observed after execution
+has started. WASM starts before fetch and is ready after module initialization
+and runtime flags. Execution spans the first successful run for the destination
+source, including the engine command drain. Source paths stay in the renderer.
+
+The top-level `navigation` table and workflow summary show base and candidate
+medians and the median of paired differences. Negative content offsets mean
+the UI was usable before that milestone. For example, a content time of 120 ms
+and execution start at 500 ms give `contentMinusExecutionStartMs = -380`.
+On open and switch, WASM has already loaded. Its negative timestamps remain
+in the raw samples and are omitted from the comparison table.
+
+All three observations are required in order for each Modeling session.
+Missing or malformed evidence invalidates collection. Navigation latency is
+diagnostic until it has its own calibration. These operations include engine
+and disk work and do not use the 150 ms control target or the click regression
+rule.
 
 ## Paired decision
 
