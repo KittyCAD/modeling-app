@@ -86,6 +86,7 @@ export async function getCalculatedKclExpressionValue(
       return {
         astNode: variableDeclaratorAstNode,
         valueAsString,
+        arrayLength: 0,
       }
     }
 
@@ -124,6 +125,7 @@ export async function getCalculatedKclExpressionValue(
     const valueAsString = `[${arrayValues.join(', ')}]`
 
     return {
+      arrayLength: varValue.value.length,
       astNode: variableDeclaratorAstNode,
       valueAsString,
     }

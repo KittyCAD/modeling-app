@@ -217,6 +217,7 @@ export function CommandKclInput({
   )
 
   const {
+    arrayLength,
     calcResult,
     newVariableInsertIndex,
     valueNode,
@@ -415,13 +416,21 @@ export function CommandKclInput({
   ])
 
   const isEmpty = value.trim() === ''
+  const calculationError =
+    arg.vectorSize &&
+    (arrayLength !== undefined || calcResult !== 'NAN') &&
+    arrayLength !== arg.vectorSize
+      ? `Enter ${arg.vectorSize} coordinates`
+      : calcResult === 'NAN'
+        ? "Can't calculate"
+        : undefined
   const canUseUncalculatedValue =
     Boolean(arg.allowUncalculated) && valueNode !== null
   const canSubmitKclValue =
     (isEmpty && !isRequired) ||
     (!isExecuting &&
       valueNode !== null &&
-      (calcResult !== 'NAN' || canUseUncalculatedValue) &&
+      (!calculationError || canUseUncalculatedValue) &&
       (!createNewVariable || uniqueInFile))
   const isNewVariableNameUnique =
     uniqueInFile &&
@@ -433,9 +442,9 @@ export function CommandKclInput({
         ? 'Unable to submit undefined command value.'
         : !isEmpty &&
             !isExecuting &&
-            calcResult === 'NAN' &&
+            calculationError &&
             !canUseUncalculatedValue
-          ? "Can't calculate"
+          ? calculationError
           : createNewVariable && !isNewVariableNameUnique
             ? 'Variable name unavailable'
             : undefined
@@ -556,7 +565,7 @@ export function CommandKclInput({
             />
             <span
               className={
-                calcResult === 'NAN'
+                calculationError
                   ? 'text-destroy-80 dark:text-destroy-40'
                   : 'text-succeed-80 dark:text-succeed-40'
               }
@@ -565,8 +574,8 @@ export function CommandKclInput({
                 <Spinner className="text-inherit w-4 h-4" />
               ) : arg.valueSummary && valueNode ? (
                 arg.valueSummary(valueForSummary, wasmInstance)
-              ) : calcResult === 'NAN' ? (
-                "Can't calculate"
+              ) : calculationError ? (
+                calculationError
               ) : (
                 roundOffWithUnits(calcResult, 4)
               )}
@@ -668,7 +677,7 @@ export type CommandKclChange = {
 export type CommandKclArgument = Extract<
   CommandArgument<unknown>,
   { inputType: 'kcl' }
->
+> & { vectorSize?: 2 | 3 }
 
 export function getKclInputValue(
   arg: CommandKclArgument,

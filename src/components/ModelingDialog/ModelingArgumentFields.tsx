@@ -184,6 +184,7 @@ export function ModelingArgumentFields({
           ...arg,
           inputType: 'kcl',
           allowArrays: true,
+          vectorSize: arg.inputType === 'vector2d' ? 2 : 3,
           createVariable: 'disallow',
         }
         return (
