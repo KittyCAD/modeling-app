@@ -1,6 +1,11 @@
 import type { BacktraceItem } from '@rust/kcl-lib/bindings/BacktraceItem'
 import type { KCLError } from '@src/lang/errors'
-import { kclErrorsToDiagnostics, toUtf8, toUtf16 } from '@src/lang/errors'
+import {
+  kclErrorsByFilename,
+  kclErrorsToDiagnostics,
+  toUtf8,
+  toUtf16,
+} from '@src/lang/errors'
 import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import { emptyOperationsByModule } from '@src/lang/wasm'
@@ -355,5 +360,22 @@ describe('test kclErrToDiagnostic', () => {
         severity: 'error',
       },
     ])
+  })
+
+  it('groups KCL errors by filename in encounter order', () => {
+    const localError = (path: string, msg: string): KCLError => ({
+      ...recursiveError(1),
+      msg,
+      filenames: {
+        0: { type: 'Local', value: path, original_import_path: null },
+      },
+    })
+    const a1 = localError('a.kcl', 'first')
+    const b1 = localError('b.kcl', 'second')
+    const a2 = localError('a.kcl', 'third')
+
+    const grouped = kclErrorsByFilename([a1, b1, a2])
+    expect(grouped.get('a.kcl')).toEqual([a1, a2])
+    expect(grouped.get('b.kcl')).toEqual([b1])
   })
 })
