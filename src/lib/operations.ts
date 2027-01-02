@@ -29,6 +29,7 @@ import {
   SWEEP_CONSTANTS,
   SWEEP_MODULE,
   type SweepRelativeTo,
+  readSweepOption,
   retrieveAxisOrEdgeSelectionsFromOpArg,
   retrieveBodyTypeFromOpArg,
   retrieveTagDeclaratorFromOpArg,
@@ -630,12 +631,9 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
   const twistCenter: KclCommandValue | undefined =
     'error' in twistCenterResult ? undefined : twistCenterResult
 
-  // method argument from a string to boolean
   let method: KclPreludeExtrudeMethod | undefined
   if ('method' in operation.labeledArgs && operation.labeledArgs.method) {
-    const result = code.slice(
-      ...operation.labeledArgs.method.sourceRange.map(boundToUtf16)
-    )
+    const result = readSweepOption(operation.labeledArgs.method, code)
     if (result === KCL_PRELUDE_EXTRUDE_METHOD_MERGE) {
       method = KCL_PRELUDE_EXTRUDE_METHOD_MERGE
     } else if (result === KCL_PRELUDE_EXTRUDE_METHOD_NEW) {

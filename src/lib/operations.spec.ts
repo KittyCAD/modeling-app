@@ -1009,6 +1009,45 @@ coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart 
   })
 
   describe('Extrude edit flow', () => {
+    async function editWithMethod(method: string) {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+merge = NEW
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+// pièce
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 4mm, bodyType = 'solid', method = ${method})`
+      const ast = assertParse(code, instance)
+      const { operations, artifactGraph } = await enginelessExecutor(
+        ast,
+        rustContext
+      )
+      const operation = getAllOperations(operations).find(
+        (op) => op.type === 'StdLibCall' && op.name === 'extrude'
+      )
+      if (!operation) throw new Error('Missing extrude operation')
+      return enterEditFlow({ operation, code, artifactGraph, rustContext })
+    }
+
+    it('preserves quoted body type and method in the command defaults', async () => {
+      const edit = await editWithMethod('"new"')
+      expect(edit).toMatchObject({
+        type: 'Find and select command',
+        data: { argDefaultValues: { bodyType: 'SOLID', method: 'NEW' } },
+      })
+    })
+
+    it.each(['merge', '"n" + "ew"'])(
+      'rejects nonliteral method %s',
+      async (method) => {
+        expect(await editWithMethod(method)).toEqual(
+          new Error("Couldn't retrieve method argument")
+        )
+      }
+    )
+
     it('continues when selections cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =
