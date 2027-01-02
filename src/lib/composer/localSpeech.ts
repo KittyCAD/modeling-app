@@ -36,20 +36,23 @@ async function loadModel() {
   })
 }
 
-/** Chromium in Electron lacks the browser's hosted speech service. Decode locally. */
-export async function localSpeech(
+// Load once per page, but give each dictation session its own decoder.
+export function englishModel() {
+  loading ??= loadModel().catch((error) => {
+    loading = undefined
+    return Promise.reject(error)
+  })
+  return loading
+}
+
+export function localSpeech(
+  model: VoskClient,
   audio: AudioContext,
   source: MediaStreamAudioSourceNode,
   signal: AbortSignal,
   update: (text: string, final: boolean) => void,
   finish: (error?: string) => void
 ) {
-  loading ??= loadModel().catch((error) => {
-    loading = undefined
-    return Promise.reject(error)
-  })
-  const model = await loading
-  if (signal.aborted) return
   const recognizer = new model.KaldiRecognizer(audio.sampleRate)
   const processor = audio.createScriptProcessor(4096, 1, 1)
   let stopping = false
@@ -72,7 +75,7 @@ export async function localSpeech(
   })
   recognizer.on('result', (msg) => {
     if (msg.event !== 'result' || signal.aborted) return
-    update(msg.result.text, true)
+    if (msg.result.text) update(msg.result.text, true)
     if (stopping) finish()
   })
   recognizer.on('error', () => finish('Speech recognition failed. Try again.'))

@@ -1,3 +1,5 @@
+import { settingsFacet } from '@src/registry/contracts/settings'
+import { composerSettings } from '@src/lib/composer/registry/settings'
 import { inputs } from '@src/lib/composer/Inputs'
 import {
   composerInputsFacet,
@@ -30,7 +32,7 @@ export default [
       }
     },
   }),
-
+  contribute(settingsFacet, () => composerSettings),
   ...inputs.map((input) => contribute(composerInputsFacet, () => input)),
   contribute(workspaceAreasFacet, () => ({
     id: 'composer',

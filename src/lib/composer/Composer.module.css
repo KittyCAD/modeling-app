@@ -215,6 +215,27 @@
   font-size: 1rem;
 }
 
+.dictationNotice {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  width: max-content;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0.375rem 0.75rem;
+  background: oklch(var(--_surface-default));
+  box-shadow: 0 3px 12px #0002;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
 .card {
   transform-origin: top left;
   position: fixed;

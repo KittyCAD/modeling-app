@@ -30,7 +30,8 @@ export function CommandComposer({
   Omit<Props, 'behaviors'>
 >) {
   useSignals()
-  const { commands, registry } = useApp()
+  const { commands, registry, settings } = useApp()
+  const dictation = settings?.current?.value.composer?.onDeviceDictation
   const [executing, setExecuting] = useState(false)
   const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
   const [form, setForm] = useState<{
@@ -132,6 +133,16 @@ export function CommandComposer({
       }
       surface={inline ? 'inline' : 'palette'}
       label="Composer"
+      dictation={
+        dictation && {
+          onDevice: dictation.currentSignal.value,
+          rememberOnDevice: () =>
+            settings.send({
+              type: 'set.composer.onDeviceDictation',
+              data: { level: 'user', value: true },
+            }),
+        }
+      }
       placeholder="Search commands"
       behaviors={[behavior, ...contributed]}
       testId={inline ? undefined : 'cmd-bar-search'}
