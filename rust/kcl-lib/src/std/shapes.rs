@@ -414,6 +414,13 @@ pub async fn polygon(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         args.get_unlabeled_kw_arg("sketchOrSurface", &RuntimeType::sketch_or_surface(), exec_state)?;
     let radius: TyF64 = args.get_kw_arg("radius", &RuntimeType::length(), exec_state)?;
     let num_sides: TyF64 = args.get_kw_arg("numSides", &RuntimeType::count(), exec_state)?;
+    if num_sides.n.fract() != 0.0 {
+        let sides_arg = args.labeled.get("numSides");
+        return Err(KclError::new_argument(KclErrorDetails::new(
+            "Polygon `numSides` must be a whole number of at least 3.".to_owned(),
+            vec![sides_arg.map_or(args.source_range, |arg| arg.source_range)],
+        )));
+    }
     let center = args.get_kw_arg_opt("center", &RuntimeType::point2d(), exec_state)?;
     let inscribed = args.get_kw_arg_opt("inscribed", &RuntimeType::bool(), exec_state)?;
 
@@ -745,6 +752,33 @@ mod tests {
 
     use crate::execution::KclValue;
     use crate::execution::parse_execute;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn polygon_requires_a_whole_number_of_sides() {
+        let polygon = |sides: &str| {
+            format!("@settings(kclVersion = 3.0)\np = polygon(startSketchOn(XY), numSides = {sides}, radius = 10mm)")
+        };
+        for (sides, count) in [("3", 3), ("4.0", 4)] {
+            let result = parse_execute(&polygon(sides)).await.unwrap();
+            let KclValue::Sketch { value } = result.variable("p") else {
+                panic!("expected a polygon sketch");
+            };
+            assert_eq!(value.paths.len(), count);
+        }
+        for sides in ["2", "-1"] {
+            let err = parse_execute(&polygon(sides)).await.unwrap_err();
+            assert_eq!(err.message(), "Polygon must have at least 3 sides");
+        }
+        for sides in ["3.5", "9 / 2", "2.5"] {
+            let code = polygon(sides);
+            let Err(err) = parse_execute(&code).await else {
+                panic!("accepted numSides = {sides}");
+            };
+            assert!(err.message().contains("whole number"), "{err:?}");
+            let range = err.source_ranges()[0];
+            assert_eq!(&code[range.start()..range.end()], sides);
+        }
+    }
 
     /// Runs `code`, which draws one rectangle called `r`, and returns where the
     /// engine was told to start the profile, the relative line segments it was
