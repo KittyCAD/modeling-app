@@ -17,6 +17,7 @@ import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import {
   collapseOthers,
   leaves,
+  revealDefaultArea,
   type Layout,
   type Arrangement,
   type Workspace,
@@ -248,6 +249,21 @@ export function selectedProject(tabs: ReturnType<typeof createWorkspaceTabs>) {
 }
 
 type ProjectMenuPosition = { tabId: string; left: number; top: number }
+
+// Models, text files and empty projects have separate Design presets.
+function keepLibrariesOpen(from?: Arrangement, to?: Arrangement) {
+  if (
+    from === to ||
+    from?.definition.globalId !== 'design' ||
+    to?.definition.globalId !== 'design' ||
+    !leaves(from.get()).some(
+      (item) => item.areaId === 'home.libraries' && !item.collapsed
+    )
+  )
+    return
+  const next = revealDefaultArea(to, 'home.libraries')
+  if (next !== to.get()) to.set(next)
+}
 
 export function createWorkspaceTabs(
   location?: () => Entry | undefined,
@@ -648,8 +664,17 @@ export function createWorkspaceTabs(
         existing &&
         existing.scope !== 'global' &&
         existing.opening !== opening
-      )
+      ) {
+        const previous = workspaceIdForTab(existing)
+        if (replaceProject && previous && requestedWorkspace) {
+          const saved = layouts.get(id)
+          keepLibrariesOpen(
+            saved?.get(previous),
+            saved?.get(requestedWorkspace)
+          )
+        }
         close(id, preview || replaceProject)
+      }
       if (!releases.has(id)) {
         const release = projectScope.retainTab(opening, retain, () => close(id))
         if (release instanceof Error) return

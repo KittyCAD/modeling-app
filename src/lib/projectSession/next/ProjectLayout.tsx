@@ -101,7 +101,7 @@ export function ProjectLayout({
   return (
     <AreaCaptureContext.Provider value={capture}>
       <WorkspaceHost
-        key={workspace?.id}
+        key={workspace?.globalId ?? workspace?.id}
         layout={layout}
         reports={reports}
         companions={companions}
