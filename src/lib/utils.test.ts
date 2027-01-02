@@ -238,6 +238,36 @@ describe('testing hasDigitsLeftOfDecimal', () => {
 })
 
 describe('testing simulateOnMouseDragMatch', () => {
+  it('drags the whole decimal and leaves the unit in place', () => {
+    const source = 'height = 12.7mm'
+    const text = simulateOnMouseDragMatch(source)?.[0] ?? ''
+    const drag = new MouseEvent('mousemove', { movementX: 4 })
+    const value = onDragNumberCalculation(text, drag)
+    expect(source.replace(text, value ?? text)).toBe('height = 16.7mm')
+  })
+
+  it('excludes KCL unit and count suffixes', () => {
+    const code = '[-3mm, 4.5_cm, .5inch, -0.2rad, 2_]'
+    expect(simulateOnMouseDragMatch(code)).toEqual([
+      '-3',
+      '4.5',
+      '.5',
+      '-0.2',
+      '2',
+    ])
+  })
+
+  it('leaves trailing periods and range operators in place', () => {
+    expect(simulateOnMouseDragMatch('1. 0..12mm')).toEqual(['1', '0', '12'])
+    expect(simulateOnMouseDragMatch('0..<2.25_in')).toEqual(['0', '2.25'])
+    expect(simulateOnMouseDragMatch('0...5')).toEqual(['0', '.5'])
+  })
+
+  it('skips identifiers and partial numbers', () => {
+    const code = 'part2mm width_3 π4 part12.7mm 12.7mmExtra 5.6foo'
+    expect(simulateOnMouseDragMatch(code)).toBeNull()
+  })
+
   // positive numbers
 
   it('works with 0.0', () => {
