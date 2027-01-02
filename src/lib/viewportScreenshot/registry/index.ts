@@ -1,4 +1,6 @@
 import { deferOperation } from '@src/lib/commands/operation'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { useSignals } from '@preact/signals-react/runtime'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
@@ -28,8 +30,17 @@ export default factory({
     session: observeService(projectSession),
     files: observeService(fileOperationsService),
     viewport: observeService(viewportScreenshotService),
+    panes: modelingPaneTarget,
+    models: observeService(modelingViewContextsService),
   },
-  create({ session, files, viewport }) {
+  create({ session, files, viewport, panes, models }) {
+    function capture() {
+      const views = panes.modelingViews()
+      if (!views.length) return viewport.required().capture()
+      const pane = panes.preferred(views)
+      const view = pane && models.current.peek()?.peek().get(pane)
+      return view?.session.resource.peek()?.captureScreenshot() ?? ''
+    }
     function CaptureScreenshot() {
       useSignals()
       const screenshot = viewport.current.value
@@ -56,7 +67,7 @@ export default factory({
           icon: 'camera',
           needsReview: false,
           operation: deferOperation(() =>
-            saveViewportScreenshot(files.required(), viewport.required())
+            saveViewportScreenshot(files.required(), { capture })
           ),
         }),
         contribute(statusBarLocalItemsFacet, () =>
