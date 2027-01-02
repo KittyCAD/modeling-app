@@ -1,0 +1,137 @@
+.dialog {
+  /* The global palette host lets clicks pass through to the workspace. */
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #16171b;
+  overflow: hidden;
+  color: #f5f6fa;
+  border: 0;
+}
+.frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  height: 100%;
+  padding: 14px;
+  box-sizing: border-box;
+}
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.image {
+  transform-origin: top left;
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px #0005;
+}
+.image canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+.crop {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #729cff;
+  box-shadow: 0 0 0 100vmax #10132088;
+  pointer-events: none;
+}
+.hint {
+  text-align: center;
+  font-size: 13px;
+  color: #ddd;
+}
+.toolbar {
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #ffffff30;
+  border-radius: 16px;
+  background: #33343adc;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 5px 24px #0004;
+  font-size: 13px;
+}
+.toolbar button,
+.toolbar select {
+  margin: 0;
+  border: none;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.toolbar select {
+  max-width: 12rem;
+  background: #24252a;
+  color-scheme: dark;
+}
+.toolbar input {
+  width: 70px;
+}
+.toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.toolbar button:enabled:hover,
+.toolbar button[aria-pressed="true"] {
+  background: #ffffff24;
+}
+.toolbar .pen {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  padding: 0;
+  margin: 0 2px;
+}
+.toolbar .pen[aria-pressed="true"] {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.toolbar .attach {
+  background: #365ff6;
+}
+.toolbar .attach:enabled:hover {
+  background: #5073ff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar {
+    animation: rise 100ms cubic-bezier(0.2, 0.8, 0.2, 1) 20ms backwards;
+  }
+  .hint,
+  .crop {
+    animation: reveal 65ms ease-out 55ms backwards;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(calc(100% + 14px));
+    opacity: 0;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+}
