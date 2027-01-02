@@ -80,3 +80,39 @@ test('retains native renderer exit evidence after a crash @desktop @macos @windo
     await application.close()
   }
 })
+
+test('concurrent Electron fixtures use distinct macOS app data roots @macos', async () => {
+  const info = test.info()
+  await writeFile(info.outputPath('package.json'), '{"main":"main.cjs"}')
+  await writeFile(info.outputPath('main.cjs'), '')
+  const launch = () => new ElectronZoo({ appDirectory: info.outputDir })
+  const fixtures = [launch(), launch()]
+  const setup = fixtures.map((fixture) =>
+    fixture.createInstanceIfMissing(info).catch((error: Error) => error.message)
+  )
+  try {
+    await expect
+      .poll(() => fixtures.every((fixture) => fixture.electron), {
+        timeout: info.timeout,
+      })
+      .toBe(true)
+    const launches = await Promise.all(
+      fixtures.map(({ electron }) =>
+        electron.evaluate(({ app }) => ({
+          root: app.getPath('appData'),
+          args: process.argv.slice(1).filter((arg) => !arg.startsWith('--')),
+        }))
+      )
+    )
+    expect(new Set(launches.map(({ root }) => root)).size).toBe(2)
+    for (const { args } of launches) {
+      expect(args).toEqual([info.outputDir])
+    }
+  } finally {
+    await Promise.all(fixtures.map((fixture) => fixture.dispose(info)))
+  }
+  expect(await Promise.all(setup)).toEqual([
+    'Electron fixture setup was cancelled',
+    'Electron fixture setup was cancelled',
+  ])
+})
