@@ -7,6 +7,10 @@ import { emptyOperationsByModule } from '@src/lang/wasm'
 import { describe, expect, it } from 'vitest'
 
 describe('test UTF conversions', () => {
+  it('counts a leading byte order mark as one UTF-16 code unit', () => {
+    expect(toUtf16(3, '\uFEFFwidth = 12')).toBe(1)
+  })
+
   it('Converts UTF-8 to UTF-16', () => {
     // This KCL program has an error. The variable `亞當` cannot be +3 because
     // it holds a string. So that variable, on line 2, should be highlighted by

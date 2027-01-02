@@ -99,7 +99,7 @@ as it relies on JS-style string encoding which is UTF-16.
 export function toUtf16(utf8Offset: number, sourceCode: string): number {
   const sourceUtf8 = new TextEncoder().encode(sourceCode)
   const prefix = sourceUtf8.slice(0, utf8Offset)
-  const backTo16 = new TextDecoder().decode(prefix)
+  const backTo16 = new TextDecoder('utf-8', { ignoreBOM: true }).decode(prefix)
   return backTo16.length
 }
 
