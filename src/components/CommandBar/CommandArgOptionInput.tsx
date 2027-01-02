@@ -6,6 +6,7 @@ import type { AnyStateMachine, StateFrom } from 'xstate'
 
 import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
+import { booleanOptions } from '@src/components/CommandBar/utils'
 import { useApp } from '@src/lib/boot'
 import type {
   CommandArgument,
@@ -22,7 +23,7 @@ function CommandArgOptionInput({
   onSubmit,
   placeholder,
 }: {
-  arg: CommandArgument<unknown> & { inputType: 'options' }
+  arg: CommandArgument<unknown> & { inputType: 'options' | 'boolean' }
   argName: string
   stepBack: () => void
   onSubmit: (data: unknown) => void
@@ -31,11 +32,13 @@ function CommandArgOptionInput({
   const actorContext = useSelector(arg.machineActor, contextSelector)
   const { commands } = useApp()
   const commandBarState = commands.useState()
-  const resolvedOptions = useMemo(
+  const resolvedOptions = useMemo<readonly CommandArgumentOption<unknown>[]>(
     () =>
-      typeof arg.options === 'function'
-        ? arg.options(commandBarState.context, actorContext)
-        : arg.options,
+      arg.inputType === 'boolean'
+        ? booleanOptions(commandBarState.context.argDefaultValues?.[argName])
+        : typeof arg.options === 'function'
+          ? arg.options(commandBarState.context, actorContext)
+          : arg.options,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
     [argName, arg, commandBarState.context, actorContext]
   )
@@ -53,9 +56,7 @@ function CommandArgOptionInput({
   const [selectedOption, setSelectedOption] = useState<
     CommandArgumentOption<unknown>
   >(currentOption || resolvedOptions[0])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  const initialQuery = useMemo(() => '', [arg.options, argName])
-  const [query, setQuery] = useState(initialQuery)
+  const [query, setQuery] = useState('')
 
   // Create a new Fuse instance when the options change
   const fuse = useMemo(
@@ -70,7 +71,7 @@ function CommandArgOptionInput({
 
   // Reset the query and selected option when the argName changes
   useEffect(() => {
-    setQuery(initialQuery)
+    setQuery('')
     setSelectedOption(currentOption || resolvedOptions[0])
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [argName])
@@ -145,7 +146,7 @@ function CommandArgOptionInput({
             className={`${commandBarStyles.fieldLabel} border-b border-transparent`}
             data-testid="cmd-bar-arg-name"
           >
-            {argName}
+            {arg.displayName || argName}
           </label>
           <Combobox.Input
             {...noAutofillInputProps}

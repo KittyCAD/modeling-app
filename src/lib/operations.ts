@@ -85,8 +85,9 @@ type ExecuteCommandEvent = CommandBarMachineEvent & {
 }
 type ExecuteCommandEventPayload = ExecuteCommandEvent['data']
 type PrepareToEditFailurePayload = { reason: string }
+type PrepareToEditProps = EnterEditFlowProps & { call?: CallExpressionKw }
 type PrepareToEditCallback = (
-  props: Omit<EnterEditFlowProps, 'commandBarSend'>
+  props: PrepareToEditProps
 ) =>
   | ExecuteCommandEventPayload
   | Promise<ExecuteCommandEventPayload | PrepareToEditFailurePayload>
@@ -336,16 +337,20 @@ function retrieveFaceSelectionsForEdit(
   return isErr(result) ? emptySelections() : result.faces
 }
 
-function extractBooleanArguments<Name extends string>(
-  operation: StdLibCallOp,
-  ...names: Name[]
-) {
-  const originalBooleans: Partial<Record<Name, boolean>> = {}
-  for (const name of names) {
-    const value = operation.labeledArgs[name]?.value
-    originalBooleans[name] = value?.type === 'Bool' ? value.value : undefined
+function extractBooleanArgument(
+  { operation, call, code }: PrepareToEditProps,
+  name: string
+): boolean | KclExpression | undefined {
+  if (operation.type !== 'StdLibCall') return undefined
+  const value = operation.labeledArgs[name]?.value
+  if (value?.type !== 'Bool') return undefined
+  const expr = call && findKwArg(name, call)
+  if (!expr || expr.type === 'Literal') return value.value
+  return {
+    valueAst: expr,
+    valueCalculated: String(value.value),
+    valueText: code.slice(toUtf16(expr.start, code), toUtf16(expr.end, code)),
   }
-  return { ...originalBooleans, originalBooleans }
 }
 
 function extractStringArgument(
@@ -463,12 +468,8 @@ const prepareToEditParameter: PrepareToEditCallback = async ({
  * Gather up the argument values for the Extrude command
  * to be used in the command bar edit flow.
  */
-const prepareToEditExtrude: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditExtrude: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, artifactGraph, code } = props
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
   const baseCommand = {
@@ -659,7 +660,8 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     length,
     to,
     direction,
-    ...extractBooleanArguments(operation, 'symmetric', 'hideSeams'),
+    symmetric: extractBooleanArgument(props, 'symmetric'),
+    hideSeams: extractBooleanArgument(props, 'hideSeams'),
     bidirectionalLength,
     tagStart,
     tagEnd,
@@ -681,12 +683,8 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
  * Gather up the argument values for the Loft command
  * to be used in the command bar edit flow.
  */
-const prepareToEditLoft: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditLoft: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Loft',
     groupId: 'modeling',
@@ -774,7 +772,10 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   const argDefaultValues: ModelingCommandSchema['Loft'] = {
     sketches,
     vDegree,
-    ...extractBooleanArguments(operation, 'bezApproximateRational'),
+    bezApproximateRational: extractBooleanArgument(
+      props,
+      'bezApproximateRational'
+    ),
     baseCurveIndex,
     tolerance,
     tagStart,
@@ -795,12 +796,8 @@ const tagExpressionError =
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
  */
-const prepareToEditFillet: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditFillet: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Fillet',
     groupId: 'modeling',
@@ -867,7 +864,7 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    ...extractBooleanArguments(operation, 'tangentChain'),
+    tangentChain: extractBooleanArgument(props, 'tangentChain'),
     selection,
     radius,
     tolerance,
@@ -885,12 +882,8 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
  */
-const prepareToEditChamfer: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditChamfer: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Chamfer',
     groupId: 'modeling',
@@ -948,7 +941,7 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Chamfer'] = {
-    ...extractBooleanArguments(operation, 'tangentChain'),
+    tangentChain: extractBooleanArgument(props, 'tangentChain'),
     selection,
     length,
     secondLength,
@@ -1398,12 +1391,8 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
  * Gather up the argument values for the sweep command
  * to be used in the command bar edit flow.
  */
-const prepareToEditSweep: PrepareToEditCallback = async ({
-  operation,
-  code,
-  artifactGraph,
-  rustContext,
-}) => {
+const prepareToEditSweep: PrepareToEditCallback = async (props) => {
+  const { operation, code, artifactGraph, rustContext } = props
   const baseCommand = {
     name: 'Sweep',
     groupId: 'modeling',
@@ -1493,10 +1482,13 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   const argDefaultValues: ModelingCommandSchema['Sweep'] = {
     sketches,
     path,
-    ...extractBooleanArguments(
-      operation,
-      'sectional',
-      'translateProfileToPath',
+    sectional: extractBooleanArgument(props, 'sectional'),
+    translateProfileToPath: extractBooleanArgument(
+      props,
+      'translateProfileToPath'
+    ),
+    orientProfilePerpendicular: extractBooleanArgument(
+      props,
       'orientProfilePerpendicular'
     ),
     tolerance,
@@ -1513,12 +1505,8 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   }
 }
 
-const prepareToEditHelix: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditHelix: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Helix',
     groupId: 'modeling',
@@ -1657,7 +1645,7 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     angleStart,
     radius,
     length,
-    ...extractBooleanArguments(operation, 'ccw'),
+    ccw: extractBooleanArgument(props, 'ccw'),
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
 
@@ -1671,13 +1659,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
  * Gather up the argument values for the Revolve command
  * to be used in the command bar edit flow.
  */
-const prepareToEditRevolve: PrepareToEditCallback = async ({
-  operation,
-  artifact,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditRevolve: PrepareToEditCallback = async (props) => {
+  const { operation, artifact, rustContext, artifactGraph, code } = props
   const baseCommand = {
     name: 'Revolve',
     groupId: 'modeling',
@@ -1812,7 +1795,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     edge,
     angle,
     tolerance,
-    ...extractBooleanArguments(operation, 'symmetric'),
+    symmetric: extractBooleanArgument(props, 'symmetric'),
     bidirectionalAngle,
     tagStart,
     tagEnd,
@@ -1829,12 +1812,8 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
  * Gather up the argument values for the Pattern Circular 3D command
  * to be used in the command bar edit flow.
  */
-const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditPatternCircular3d: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, artifactGraph, code } = props
   const baseCommand = {
     name: 'Pattern Circular 3D',
     groupId: 'modeling',
@@ -1914,7 +1893,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     axis: axisString,
     center,
     arcDegrees,
-    ...extractBooleanArguments(operation, 'rotateDuplicates', 'useOriginal'),
+    rotateDuplicates: extractBooleanArgument(props, 'rotateDuplicates'),
+    useOriginal: extractBooleanArgument(props, 'useOriginal'),
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -1927,39 +1907,19 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * Gather up the argument values for the Pattern Linear 3D command
  * to be used in the command bar edit flow.
  */
-const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
-  ast,
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditPatternLinear3d: PrepareToEditCallback = async (props) => {
+  const { call, operation, rustContext, code, artifactGraph } = props
   if (
-    !ast ||
+    !call ||
     operation.type !== 'StdLibCall' ||
     !isTopLevelModule(operation.sourceRange)
   ) {
     return { reason: 'Missing linear pattern in the current file' }
   }
 
-  // A cached operation can predate formatting. Its path still identifies the
-  // call, but each argument can move independently within it.
   const nodeToEdit = pathToNodeFromRustNodePath(operation.nodePath)
-  const call = getNodeFromPath<CallExpressionKw>(
-    ast,
-    nodeToEdit,
-    await rustContext.wasmInstancePromise
-  )
-  if (
-    isErr(call) ||
-    call.node.type !== 'CallExpressionKw' ||
-    call.node.callee.name.name !== operation.name
-  ) {
-    return { reason: 'Could not find the linear pattern to edit' }
-  }
-
   const argumentText = (label: string) => {
-    const arg = findKwArg(label, call.node)
+    const arg = findKwArg(label, call)
     if (!arg) {
       return undefined
     }
@@ -1986,7 +1946,7 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     instances,
     distance,
     axis,
-    ...extractBooleanArguments(operation, 'useOriginal'),
+    useOriginal: extractBooleanArgument(props, 'useOriginal'),
     nodeToEdit,
   }
   return {
@@ -3049,10 +3009,8 @@ const prepareToEditGdtNote: PrepareToEditCallback = async ({
   }
 }
 
-const prepareToEditSplit: PrepareToEditCallback = async ({
-  operation,
-  artifactGraph,
-}) => {
+const prepareToEditSplit: PrepareToEditCallback = async (props) => {
+  const { operation, artifactGraph } = props
   const baseCommand = {
     name: 'Boolean Split',
     groupId: 'modeling',
@@ -3074,7 +3032,8 @@ const prepareToEditSplit: PrepareToEditCallback = async ({
   const argDefaultValues: ModelingCommandSchema['Boolean Split'] = {
     targets,
     tools,
-    ...extractBooleanArguments(operation, 'merge', 'keepTools'),
+    merge: extractBooleanArgument(props, 'merge'),
+    keepTools: extractBooleanArgument(props, 'keepTools'),
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -3761,8 +3720,24 @@ export async function enterEditFlow({
 
   if (stdLibInfo && stdLibInfo.prepareToEdit) {
     if (typeof stdLibInfo.prepareToEdit === 'function') {
+      // Formatting can move individual arguments without invalidating the operation's node path.
+      const result =
+        ast &&
+        getNodeFromPath<CallExpressionKw>(
+          ast,
+          pathToNodeFromRustNodePath(operation.nodePath),
+          await rustContext.wasmInstancePromise
+        )
+      const call =
+        result &&
+        !isErr(result) &&
+        result.node.type === 'CallExpressionKw' &&
+        result.node.callee.name.name === operation.name
+          ? result.node
+          : undefined
       const eventPayload = await stdLibInfo.prepareToEdit({
         ast,
+        call,
         operation,
         code,
         artifact,
@@ -3791,12 +3766,8 @@ export async function enterEditFlow({
   )
 }
 
-async function prepareToEditTranslate({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditTranslate(props: PrepareToEditProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Translate',
     groupId: 'modeling',
@@ -3872,7 +3843,7 @@ async function prepareToEditTranslate({
     x,
     y,
     z,
-    ...extractBooleanArguments(operation, 'global'),
+    global: extractBooleanArgument(props, 'global'),
     xyz,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -3882,12 +3853,8 @@ async function prepareToEditTranslate({
   }
 }
 
-async function prepareToEditScale({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditScale(props: PrepareToEditProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Scale',
     groupId: 'modeling',
@@ -3938,7 +3905,7 @@ async function prepareToEditScale({
     y,
     z,
     factor,
-    ...extractBooleanArguments(operation, 'global'),
+    global: extractBooleanArgument(props, 'global'),
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -3947,12 +3914,8 @@ async function prepareToEditScale({
   }
 }
 
-async function prepareToEditRotate({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditRotate(props: PrepareToEditProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Rotate',
     groupId: 'modeling',
@@ -4031,7 +3994,7 @@ async function prepareToEditRotate({
     yaw,
     axis,
     angle,
-    ...extractBooleanArguments(operation, 'global'),
+    global: extractBooleanArgument(props, 'global'),
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {

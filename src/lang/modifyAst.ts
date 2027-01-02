@@ -329,6 +329,15 @@ function updateCommentIndicesAfterDelete(
   }
 }
 
+export function literalOrExpression(
+  value: boolean | KclCommandValue,
+  wasmInstance: ModuleType
+): Expr {
+  return typeof value === 'boolean'
+    ? createLiteral(value, wasmInstance)
+    : valueOrVariable(value)
+}
+
 export function insertVariableAndOffsetPathToNode(
   variable: KclCommandValue,
   modifiedAst: Node<Program>,
@@ -605,25 +614,23 @@ export function pathsReferToSamePipe(
   )
 }
 
-export type CallEdit = {
-  nodeToEdit?: PathToNode
-  originalBooleans?: Readonly<Record<string, boolean | undefined>>
-}
-
 export function replaceCallInPlace(
   existingCall: CallExpressionKw,
   replacementCall: CallExpressionKw,
-  preservedArgNames: readonly string[] = [],
+  labeledSelectionArgNames: readonly string[] = [],
   preserveUnlabeledArgument = true
 ) {
-  const isPreserved = (argument: LabeledArg) =>
-    argument.label !== null && preservedArgNames.includes(argument.label.name)
+  // Until selection edits can roll back, reconstructed selections are
+  // display-only. Drop them, then restore the originals at their old positions.
+  const isLabeledSelectionArgument = (argument: LabeledArg) =>
+    argument.label !== null &&
+    labeledSelectionArgNames.includes(argument.label.name)
   const mergedArguments = replacementCall.arguments.filter(
-    (argument) => !isPreserved(argument)
+    (argument) => !isLabeledSelectionArgument(argument)
   )
 
   for (const [index, argument] of existingCall.arguments.entries()) {
-    if (isPreserved(argument)) {
+    if (isLabeledSelectionArgument(argument)) {
       mergedArguments.splice(index, 0, structuredClone(argument))
     }
   }
@@ -645,8 +652,7 @@ export function setCallInAst({
   pathIfNewPipe,
   variableIfNewDecl,
   variableIfNewPipe,
-  labeledSelectionArgNames = [],
-  originalBooleans,
+  labeledSelectionArgNames,
   preserveUnlabeledArgument,
   wasmInstance,
 }: {
@@ -657,7 +663,6 @@ export function setCallInAst({
   variableIfNewDecl?: string
   variableIfNewPipe?: string
   labeledSelectionArgNames?: readonly string[]
-  originalBooleans?: CallEdit['originalBooleans']
   preserveUnlabeledArgument?: boolean
   wasmInstance: ModuleType
 }): Error | PathToNode {
@@ -680,19 +685,12 @@ export function setCallInAst({
       return result
     }
 
-    // Selections are read-only on edit. An unchanged switch may represent a KCL expression.
-    const preserved = [...labeledSelectionArgNames]
-    for (const { label, arg } of call.arguments) {
-      if (
-        label &&
-        arg.type === 'Literal' &&
-        typeof arg.value === 'boolean' &&
-        originalBooleans?.[label.name] === arg.value
-      ) {
-        preserved.push(label.name)
-      }
-    }
-    replaceCallInPlace(result.node, call, preserved, preserveUnlabeledArgument)
+    replaceCallInPlace(
+      result.node,
+      call,
+      labeledSelectionArgNames,
+      preserveUnlabeledArgument
+    )
     pathToNode = pathToEdit
   } else if (pathIfNewPipe) {
     const pipe = getNodeFromPath<Node<PipeExpression> | Node<CallExpressionKw>>(

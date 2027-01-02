@@ -12,6 +12,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
+import { evaluateCommandBarArg } from '@src/components/CommandBar/utils'
 
 it('filters identically named projects by library and submits the selected project ID', async () => {
   const onSubmit = vi.fn()
@@ -115,4 +116,45 @@ it('keeps object-valued parameter choices unique across option refreshes', async
   fireEvent.mouseDown(parameter)
   fireEvent.click(parameter)
   expect(onSubmit).toHaveBeenCalledWith(choices[2].value)
+})
+
+it('restores the KCL expression when a switch is edited twice before submit', async () => {
+  const ccw = {
+    valueText: 'enabled',
+    valueCalculated: 'false',
+    valueAst: { type: 'Name' },
+  }
+  const argDefaultValues = { ccw }
+  const arg = {
+    inputType: 'boolean' as const,
+    displayName: 'CounterClockWise',
+    required: false,
+  }
+  const onSubmit = vi.fn()
+  const open = async (current: unknown) => {
+    const context = { argDefaultValues, argumentsToSubmit: { ccw: current } }
+    mocks.context = context
+    const view = render(
+      <CommandArgOptionInput
+        arg={arg}
+        argName="ccw"
+        stepBack={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    )
+    const input = screen.getByRole('combobox', { name: arg.displayName })
+    expect(input).toHaveAttribute('placeholder', current === ccw ? 'Off' : 'On')
+    const option = await screen.findByRole('option', {
+      name: current === ccw ? 'On' : 'Off',
+    })
+    fireEvent.mouseDown(option)
+    fireEvent.click(option)
+    view.unmount()
+  }
+  await open(ccw)
+  expect(evaluateCommandBarArg('ccw', arg, mocks.context).value).toBe(false)
+  expect(onSubmit).toHaveBeenLastCalledWith(true)
+  await open(true)
+  expect(onSubmit).toHaveBeenLastCalledWith(ccw)
+  mocks.context = { argumentsToSubmit: {} }
 })

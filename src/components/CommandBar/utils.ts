@@ -1,4 +1,19 @@
 import type { CommandArgument } from '@src/lib/commandTypes'
+import { isKclCommandValue } from '@src/lib/commandUtils'
+
+export function booleanOptions(original: unknown) {
+  const expression = isKclCommandValue(original) ? original : undefined
+  return [
+    {
+      name: 'On',
+      value: expression?.valueCalculated === 'true' ? expression : true,
+    },
+    {
+      name: 'Off',
+      value: expression?.valueCalculated === 'false' ? expression : false,
+    },
+  ]
+}
 
 export function evaluateCommandBarArg(
   name: string,
@@ -11,7 +26,13 @@ export function evaluateCommandBarArg(
       ? argumentsToSubmit[name](context)
       : argumentsToSubmit[name]
 
-  return { value, ...evaluateCommandArgumentFlags(arg, context) }
+  return {
+    value:
+      arg.inputType === 'boolean' && isKclCommandValue(value)
+        ? value.valueCalculated === 'true'
+        : value,
+    ...evaluateCommandArgumentFlags(arg, context),
+  }
 }
 
 export function evaluateCommandArgumentFlags(

@@ -58,6 +58,7 @@ export type CommandBarInput = {
 export type CommandBarContext = CommandBarInput & {
   selectedCommand?: Command
   currentArgument?: CommandArgument<unknown> & { name: string }
+  argDefaultValues?: Readonly<Record<string, unknown>>
   argumentsToSubmit: { [x: string]: unknown }
   argumentDrafts: Record<string, string | undefined>
   reviewValidationError?: string
@@ -223,6 +224,7 @@ export const commandBarMachine = setup({
       },
     }),
     'Clear selected command': assign({
+      argDefaultValues: undefined,
       selectedCommand: undefined,
       argumentDrafts: {},
       reviewValidationError: undefined,
@@ -331,6 +333,7 @@ export const commandBarMachine = setup({
       },
     }),
     'Clear argument data': assign({
+      argDefaultValues: undefined,
       selectedCommand: undefined,
       currentArgument: undefined,
       argumentsToSubmit: {},
@@ -358,6 +361,11 @@ export const commandBarMachine = setup({
     }),
     'Initialize arguments to submit': assign({
       argumentDrafts: {},
+      argDefaultValues: ({ event }) =>
+        event.type === 'Select command' ||
+        event.type === 'Find and select command'
+          ? event.data.argDefaultValues
+          : undefined,
       argumentsToSubmit: ({ context, event }) => {
         if (
           event.type !== 'Select command' &&

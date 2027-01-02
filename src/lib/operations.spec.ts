@@ -649,8 +649,11 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       const defaults = edit.data
         .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
       expect(defaults).toMatchObject({
-        rotateDuplicates: true,
-        useOriginal: false,
+        rotateDuplicates: {
+          valueText: '!keepOriginal',
+          valueCalculated: 'true',
+        },
+        useOriginal: { valueText: 'keepOriginal', valueCalculated: 'false' },
       })
       const instances = await stringToKclExpression('5', rustContext)
       if (isErr(instances) || 'errors' in instances)
@@ -953,12 +956,15 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     it.each(['fillet', 'chamfer'])(
       'restores evaluated booleans for %s',
       async (name) => {
-        const { rustContext } = await buildTheWorldAndNoEngineConnection()
+        const { instance, rustContext } =
+          await buildTheWorldAndNoEngineConnection()
         const dimension = name === 'fillet' ? 'radius' : 'length'
-        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const call = `${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${call}`
         const operation = stdlib(name)
         if (operation.type !== 'StdLibCall')
           throw new Error('Expected stdlib call')
+        operation.nodePath = await buildNodePath(code, call, instance)
         operation.labeledArgs[dimension] = {
           value: { type: 'Number', value: 7, ty: { type: 'Any' } },
           sourceRange: rangeOfText(code, '7'),
@@ -969,6 +975,7 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
             sourceRange: rangeOfText(code, 'chain'),
           }
           const result = await enterEditFlow({
+            ast: assertParse(code, instance),
             operation,
             code,
             artifactGraph: new Map(),
@@ -977,7 +984,10 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
           if (isErr(result)) throw result
           if (result.type !== 'Find and select command')
             throw new Error('Expected edit flow')
-          expect(result.data.argDefaultValues?.tangentChain).toBe(value)
+          expect(result.data.argDefaultValues?.tangentChain).toMatchObject({
+            valueText: 'chain',
+            valueCalculated: String(value),
+          })
         }
       }
     )
@@ -1349,13 +1359,16 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
     })
 
     it('retrieves tagged cap profiles in the command defaults', async () => {
-      const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const code =
-        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = 1 < 2)'
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const call =
+        'sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = 1 < 2)'
+      const code = `sweep001 = ${call}`
       const operation = stdlib('sweep')
       if (operation.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
+      operation.nodePath = await buildNodePath(code, call, instance)
       operation.unlabeledArg = {
         value: {
           type: 'TagIdentifier',
@@ -1405,6 +1418,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
       }
 
       const result = await enterEditFlow({
+        ast: assertParse(code, instance),
         operation,
         code,
         artifactGraph: toArtifactGraph([
@@ -1422,14 +1436,8 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
         throw new Error(`Expected edit flow event, got ${result.type}`)
       }
 
-      const argDefaultValues = result.data.argDefaultValues as {
-        sketches?: { graphSelections: Array<{ artifact?: Artifact }> }
-        path?: { graphSelections: Array<{ artifact?: Artifact }> }
-        tolerance?: { valueText: string }
-        version?: { valueText: string }
-        translateProfileToPath?: boolean
-        orientProfilePerpendicular?: boolean
-      }
+      const argDefaultValues = result.data
+        .argDefaultValues as ModelingCommandSchema['Sweep']
       expect(result.data.name).toBe('Sweep')
       expect(argDefaultValues.sketches?.graphSelections[0].artifact?.type).toBe(
         'cap'
@@ -1440,7 +1448,10 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
       expect(argDefaultValues.tolerance?.valueText).toBe('0.01mm')
       expect(argDefaultValues.version?.valueText).toBe('2')
       expect(argDefaultValues.translateProfileToPath).toBe(false)
-      expect(argDefaultValues.orientProfilePerpendicular).toBe(true)
+      expect(argDefaultValues.orientProfilePerpendicular).toMatchObject({
+        valueText: '1 < 2',
+        valueCalculated: 'true',
+      })
     })
   })
 
@@ -1461,8 +1472,9 @@ profile = sketch(on = XY) {
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
 result = ${name}(body, ${arg}, global = inWorld)`
+        const ast = assertParse(code, instance)
         const { operations, artifactGraph } = await enginelessExecutor(
-          assertParse(code, instance),
+          ast,
           rustContext
         )
         const operation = getAllOperations(operations).find(
@@ -1472,6 +1484,7 @@ result = ${name}(body, ${arg}, global = inWorld)`
           throw new Error(`Missing ${name} operation`)
         }
         const edit = await enterEditFlow({
+          ast,
           operation,
           code,
           artifactGraph,
@@ -1479,7 +1492,14 @@ result = ${name}(body, ${arg}, global = inWorld)`
         })
         expect(edit).toMatchObject({
           type: 'Find and select command',
-          data: { argDefaultValues: { global: inWorld } },
+          data: {
+            argDefaultValues: {
+              global: {
+                valueText: 'inWorld',
+                valueCalculated: String(inWorld),
+              },
+            },
+          },
         })
       }
     }

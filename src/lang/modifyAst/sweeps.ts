@@ -16,8 +16,8 @@ import {
   createVariableExpressionsArray,
   insertRegionVariablesAndOffsetPathToNode,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
-  type CallEdit,
 } from '@src/lang/modifyAst'
 import {
   createEdgeRefObjectExpression,
@@ -91,15 +91,14 @@ export function addExtrude({
   hideSeams,
   bodyType,
   nodeToEdit,
-  originalBooleans,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
-  symmetric?: boolean
+  symmetric?: boolean | KclCommandValue
   direction?: Selections
   bidirectionalLength?: KclCommandValue
   tagStart?: string
@@ -109,8 +108,9 @@ export function addExtrude({
   twistAngleStep?: KclCommandValue
   twistCenter?: KclCommandValue
   method?: KclPreludeExtrudeMethod
-  hideSeams?: boolean
+  hideSeams?: boolean | KclCommandValue
   bodyType?: KclPreludeBodyType
+  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -269,7 +269,12 @@ export function addExtrude({
   }
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   let directionExpr: LabeledArg[] = []
   if (direction && !mNodeToEdit) {
@@ -324,7 +329,12 @@ export function addExtrude({
     : []
   const hideSeamsExpr =
     hideSeams !== undefined
-      ? [createLabeledArg('hideSeams', createLiteral(hideSeams, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'hideSeams',
+            literalOrExpression(hideSeams, wasmInstance)
+          ),
+        ]
       : []
   const bodyTypeExpr = bodyType
     ? [createLabeledArg('bodyType', createLocalName(bodyType))]
@@ -389,7 +399,6 @@ export function addExtrude({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
-    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.EXTRUDE,
@@ -430,22 +439,22 @@ export function addSweep({
   bodyType,
   version,
   nodeToEdit,
-  originalBooleans,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
   path: Selections
   wasmInstance: ModuleType
-  sectional?: boolean
+  sectional?: boolean | KclCommandValue
   tolerance?: KclCommandValue
   relativeTo?: SweepRelativeTo
-  translateProfileToPath?: boolean
-  orientProfilePerpendicular?: boolean
+  translateProfileToPath?: boolean | KclCommandValue
+  orientProfilePerpendicular?: boolean | KclCommandValue
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
   version?: KclCommandValue
+  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -546,7 +555,12 @@ export function addSweep({
   // Extra labeled args expressions
   const sectionalExpr =
     sectional !== undefined
-      ? [createLabeledArg('sectional', createLiteral(sectional, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'sectional',
+            literalOrExpression(sectional, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]
@@ -565,7 +579,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'translateProfileToPath',
-            createLiteral(translateProfileToPath, wasmInstance)
+            literalOrExpression(translateProfileToPath, wasmInstance)
           ),
         ]
       : isEditing
@@ -581,7 +595,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'orientProfilePerpendicular',
-            createLiteral(orientProfilePerpendicular, wasmInstance)
+            literalOrExpression(orientProfilePerpendicular, wasmInstance)
           ),
         ]
       : isEditing
@@ -645,7 +659,6 @@ export function addSweep({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
-    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SWEEP,
@@ -675,19 +688,19 @@ export function addLoft({
   tagEnd,
   bodyType,
   nodeToEdit,
-  originalBooleans,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
-  bezApproximateRational?: boolean
+  bezApproximateRational?: boolean | KclCommandValue
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
+  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -747,7 +760,7 @@ export function addLoft({
       ? [
           createLabeledArg(
             'bezApproximateRational',
-            createLiteral(bezApproximateRational, wasmInstance)
+            literalOrExpression(bezApproximateRational, wasmInstance)
           ),
         ]
       : []
@@ -802,7 +815,6 @@ export function addLoft({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
-    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.LOFT,
@@ -833,8 +845,7 @@ export function addRevolve({
   tagEnd,
   bodyType,
   nodeToEdit,
-  originalBooleans,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -844,11 +855,12 @@ export function addRevolve({
   axis?: string
   edge?: Selections
   tolerance?: KclCommandValue
-  symmetric?: boolean
+  symmetric?: boolean | KclCommandValue
   bidirectionalAngle?: KclCommandValue
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
+  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -920,7 +932,12 @@ export function addRevolve({
   // Extra labeled args expressions
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]
@@ -984,7 +1001,6 @@ export function addRevolve({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
-    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.REVOLVE,

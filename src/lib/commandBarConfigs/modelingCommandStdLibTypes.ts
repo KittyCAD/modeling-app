@@ -1,7 +1,6 @@
 import type { Orientation } from '@rust/kcl-lib/bindings/Orientation'
 import type { Projection } from '@rust/kcl-lib/bindings/Projection'
 import type { Visibility } from '@rust/kcl-lib/bindings/Visibility'
-import type { CallEdit } from '@src/lang/modifyAst'
 import type { HoleBody, HoleBottom, HoleType } from '@src/lang/modifyAst/faces'
 import type {
   NamedViewCameraInput,
@@ -74,7 +73,7 @@ type PointAndClickStdLibCommandArg<
 // Maps KCL types to TS types, with a fallback to Selections
 type StdLibCommandArgValue<Arg extends { readonly ty: string | null }> =
   Arg['ty'] extends 'bool'
-    ? boolean
+    ? boolean | KclCommandValue
     : Arg['ty'] extends 'string' | 'TagDecl'
       ? string
       : Arg['ty'] extends
@@ -319,7 +318,7 @@ export type DeleteFaceCommandArgs = Override<
 export type BlendCommandArgs = PointAndClickCommandArgs<'Blend'>
 export type JoinSurfacesCommandArgs = PointAndClickCommandArgs<'Join Surfaces'>
 
-type StdLibCommandArgs = {
+export type StdLibModelingCommandSchema = {
   'Named View': NamedViewCommandArgs
   Extrude: ExtrudeCommandArgs
   Sweep: SweepCommandArgs
@@ -368,8 +367,4 @@ type StdLibCommandArgs = {
   'Delete Face': DeleteFaceCommandArgs
   Blend: BlendCommandArgs
   'Join Surfaces': JoinSurfacesCommandArgs
-}
-
-export type StdLibModelingCommandSchema = {
-  [Name in keyof StdLibCommandArgs]: StdLibCommandArgs[Name] & CallEdit
 }

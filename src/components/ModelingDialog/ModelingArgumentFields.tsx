@@ -7,6 +7,7 @@ import {
   type KclExpressionInputContext,
 } from '@src/components/CommandBar/CommandKclInput'
 import { CommandCameraInput } from '@src/components/CommandBar/CommandCameraInput'
+import { booleanOptions } from '@src/components/CommandBar/utils'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ArgumentHelp } from '@src/components/ModelingDialog/ArgumentHelp'
 import {
@@ -48,7 +49,10 @@ export function ModelingArgumentFields({
 }: {
   uniqueInputIds?: boolean
   fields: DialogField[]
-  context: Pick<CommandBarContext, 'selectedCommand' | 'argumentsToSubmit'>
+  context: Pick<
+    CommandBarContext,
+    'selectedCommand' | 'argumentsToSubmit' | 'argDefaultValues'
+  >
   submittedValues: Record<string, unknown>
   model?: KclExpressionInputContext
   artifactGraph?: ArtifactGraph
@@ -273,10 +277,7 @@ export function ModelingArgumentFields({
       case 'options': {
         const choices =
           arg.inputType === 'boolean'
-            ? [
-                { name: 'On', value: true },
-                { name: 'Off', value: false },
-              ]
+            ? booleanOptions(context.argDefaultValues?.[name])
             : typeof arg.options === 'function'
               ? arg.options(context, machineContext)
               : arg.options

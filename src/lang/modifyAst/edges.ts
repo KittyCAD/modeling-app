@@ -17,8 +17,8 @@ import {
   createVariableExpressionsArray,
   deleteTopLevelStatement,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
-  type CallEdit,
 } from '@src/lang/modifyAst'
 import { deleteNodeInExtrudePipe } from '@src/lang/modifyAst/deleteNodeInExtrudePipe'
 import {
@@ -110,9 +110,8 @@ export function addFillet({
   version,
   tangentChain,
   nodeToEdit,
-  originalBooleans,
   wasmInstance,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   selection: Selections
@@ -120,7 +119,8 @@ export function addFillet({
   tolerance?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
+  tangentChain?: boolean | KclCommandValue
+  nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
   | {
@@ -139,7 +139,7 @@ export function addFillet({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),
@@ -159,7 +159,6 @@ export function addFillet({
         null,
         nonSelectionArgs
       ),
-      originalBooleans,
       pathToEdit: mNodeToEdit,
       labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
       wasmInstance,
@@ -269,9 +268,8 @@ export function addChamfer({
   version,
   tangentChain,
   nodeToEdit,
-  originalBooleans,
   wasmInstance,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   selection: Selections
@@ -280,7 +278,8 @@ export function addChamfer({
   angle?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
+  tangentChain?: boolean | KclCommandValue
+  nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
   | {
@@ -299,7 +298,7 @@ export function addChamfer({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),
@@ -320,7 +319,6 @@ export function addChamfer({
         null,
         nonSelectionArgs
       ),
-      originalBooleans,
       pathToEdit: mNodeToEdit,
       labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
       wasmInstance,

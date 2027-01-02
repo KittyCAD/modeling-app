@@ -3,13 +3,12 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
   createLocalName,
 } from '@src/lang/create'
 import {
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
-  type CallEdit,
 } from '@src/lang/modifyAst'
 import {
   createEdgeRefObjectExpression,
@@ -57,8 +56,7 @@ export function addHelix({
   length,
   ccw,
   nodeToEdit,
-  originalBooleans,
-}: CallEdit & {
+}: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   wasmInstance: ModuleType
@@ -70,7 +68,8 @@ export function addHelix({
   angleStart: KclCommandValue
   radius?: KclCommandValue
   length?: KclCommandValue
-  ccw?: boolean
+  ccw?: boolean | KclCommandValue
+  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -126,7 +125,7 @@ export function addHelix({
   // Optional args
   const ccwExpr =
     ccw !== undefined
-      ? [createLabeledArg('ccw', createLiteral(ccw, wasmInstance))]
+      ? [createLabeledArg('ccw', literalOrExpression(ccw, wasmInstance))]
       : []
   const radiusExpr = radius
     ? [createLabeledArg('radius', valueOrVariable(radius))]
@@ -172,7 +171,6 @@ export function addHelix({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
-    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.HELIX,

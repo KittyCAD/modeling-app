@@ -11,7 +11,7 @@ import { findUniqueName } from '@src/lang/create'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createModelingCodemodReviewValidation } from '@src/lang/modifyAst/modelingCodemod'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
-import type { Artifact } from '@src/lang/wasm'
+import type { Artifact, PathToNode } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
   modelingStdLibCommandArgs,
@@ -210,6 +210,15 @@ const validateSolidEdgeSelectionArg =
     return error ? error.message : true
   }
 
+// Edit flows pass this as hidden command-bar metadata, not as a KCL stdlib arg.
+type CommandBarEditFlowArgs = {
+  nodeToEdit?: PathToNode
+}
+
+type WithCommandBarEditFlowArgs<Schema> = {
+  [CommandName in keyof Schema]: Schema[CommandName] & CommandBarEditFlowArgs
+}
+
 const isEditingNode = (context: {
   argumentsToSubmit: Record<string, unknown>
 }) => Boolean(context.argumentsToSubmit.nodeToEdit)
@@ -243,7 +252,7 @@ export type ModelingCommandSchema = {
   // TODO: {} means any non-nullish value. This is probably not what we want.
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   'Delete selection': {}
-} & StdLibModelingCommandSchema
+} & WithCommandBarEditFlowArgs<StdLibModelingCommandSchema>
 
 const kclDatumArrayToInput = (value: string) => {
   const trimmed = value.trim()
