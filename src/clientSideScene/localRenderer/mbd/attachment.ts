@@ -451,6 +451,17 @@ function computePlanarFace(
       if (isErr(points)) {
         continue
       }
+      if (curve?.type === 'circle') {
+        const sweep = Math.abs(edge.t[1] - edge.t[0])
+        const center = toVector(curve.circle.origin ?? [0, 0, 0])
+        if (center && Math.abs(sweep - 2 * Math.PI) < 1e-12) {
+          const { radius } = curve.circle
+          for (const axis of [xAxis, yAxis]) {
+            points.push(center.clone().addScaledVector(axis, radius))
+            points.push(center.clone().addScaledVector(axis, -radius))
+          }
+        }
+      }
       for (const point of points) {
         offset.subVectors(point, origin)
         const u = offset.dot(xAxis)
