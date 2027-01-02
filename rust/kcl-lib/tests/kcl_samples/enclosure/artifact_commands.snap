@@ -268,7 +268,9 @@ description: Artifact commands enclosure.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -1176,7 +1178,9 @@ description: Artifact commands enclosure.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {
@@ -1562,7 +1566,9 @@ description: Artifact commands enclosure.kcl
           "[uuid]",
           "[uuid]",
           "[uuid]"
-        ]
+        ],
+        "version": "v2",
+        "tangent_chain": true
       }
     },
     {

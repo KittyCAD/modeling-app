@@ -5,25 +5,25 @@ description: Physical properties enclosure.kcl
 {
   "bounding_box": {
     "center": {
-      "x": 137.50000000000006,
-      "y": 87.5,
-      "z": 36.5
+      "x": 137.49999999993858,
+      "y": 91.95,
+      "z": 35.00000000000003
     },
     "dimensions": {
-      "x": 275.0000000000001,
-      "y": 181.2,
-      "z": 73.0
+      "x": 275.00000005616715,
+      "y": 190.1,
+      "z": 84.0000000000002
     },
     "unit": "mm"
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 227163.8013306685
+    "value": 227163.801329624
   },
   "weight": {
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 330.47592629820156
+    "value": 330.47589031616934
   }
 }
