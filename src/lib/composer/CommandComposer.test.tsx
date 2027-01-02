@@ -1,5 +1,7 @@
 import {
   composerInputsFacet,
+  composerBehaviorsFacet,
+  type ComposerBehavior,
   type ArgumentRenderer,
 } from '@src/lib/composer/registry/contract'
 import { defineOperation, deferOperation } from '@src/lib/commands/operation'
@@ -21,13 +23,20 @@ const mocks = vi.hoisted(() => ({
     }
   },
   renderers: [] as ArgumentRenderer[],
+  behaviors: [] as ComposerBehavior[],
+  score: vi.fn(async () => [] as number[]),
 }))
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
     registry: {
       observe: (facet: unknown) => ({
-        value: facet === composerInputsFacet ? mocks.renderers : [],
+        value:
+          facet === composerInputsFacet
+            ? mocks.renderers
+            : facet === composerBehaviorsFacet
+              ? mocks.behaviors
+              : [],
       }),
       optional: () => mocks,
     },
@@ -137,6 +146,43 @@ test('keyboard selection follows filtered order and skips disabled commands', as
     type: 'Select command',
     data: { command: resetView },
   })
+})
+
+test('a delayed suggestion never steals Enter from the message', async () => {
+  const onSubmit = vi.fn()
+  const candidate = command('shell', 'Shell')
+  mocks.score.mockResolvedValue([0.8])
+  render(
+    <CommandComposer
+      inline
+      options={[candidate]}
+      initialText="make it hollow"
+      onSubmit={onSubmit}
+    />
+  )
+  const suggested = await screen.findByRole('option', { name: /Shell/ })
+  expect(suggested).toHaveAttribute('aria-selected', 'false')
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('make it hollow'))
+  expect(mocks.send).not.toHaveBeenCalled()
+})
+
+test('a result for a previous command catalog cannot select its replacement', async () => {
+  const oldRequest = Promise.withResolvers<number[]>()
+  mocks.score
+    .mockReset()
+    .mockReturnValueOnce(oldRequest.promise)
+    .mockResolvedValue([])
+  const props = { initialText: 'make it hollow' }
+  const { rerender } = render(
+    <CommandComposer {...props} options={[command('shell', 'Shell')]} />
+  )
+  await waitFor(() => expect(mocks.score).toHaveBeenCalledOnce())
+  rerender(
+    <CommandComposer {...props} options={[command('delete', 'Delete')]} />
+  )
+  await act(async () => oldRequest.resolve([0.92]))
+  expect(screen.queryByRole('option', { name: /Delete/ })).toBeNull()
 })
 
 test('the command chip and Escape restore the same editor, query and cursor', () => {
@@ -254,4 +300,75 @@ test('capture commands stage images in the initiating palette without closing it
   expect(await screen.findByText(file.name)).toBeVisible()
   expect(input).not.toHaveTextContent('captr screenshot')
   expect(mocks.send).not.toHaveBeenCalled()
+})
+
+test('chat waits for a slash even for an exact command and never sends a slash query', async () => {
+  const onSubmit = vi.fn()
+  const reset = command('reset-view', 'Reset view')
+  render(
+    <CommandComposer
+      inline
+      surface="conversation"
+      options={[reset]}
+      initialText="Reset view"
+      onSubmit={onSubmit}
+    />
+  )
+  const input = screen.getByRole('textbox')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  const editor = EditorView.findFromDOM(input)!
+  act(() => editor.dispatch({ changes: { from: 0, insert: '/' } }))
+  expect(screen.getByRole('option', { name: 'Reset view' })).toBeVisible()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }))
+  expect(mocks.send).toHaveBeenCalledWith({
+    type: 'Select command',
+    data: { command: expect.objectContaining({ id: reset.id }) },
+  })
+})
+
+test('a conversation menu stays out of the global command palette', () => {
+  const menu = vi.fn(() => [])
+  mocks.behaviors.push({ id: 'chat.references', surface: 'conversation', menu })
+  try {
+    const view = render(<CommandComposer options={[]} initialText="$met" />)
+    expect(menu).not.toHaveBeenCalled()
+    view.rerender(
+      <CommandComposer options={[]} surface="conversation" initialText="$met" />
+    )
+    expect(menu).toHaveBeenCalled()
+  } finally {
+    mocks.behaviors.length = 0
+  }
+})
+
+test('Escape closes global search from the editor, results or a palette control', () => {
+  render(
+    <CommandComposer
+      options={[command('rename', 'Rename')]}
+      attachmentSources={[
+        { id: 'file', menu: { label: 'Attach file', run: vi.fn() } },
+      ]}
+    />
+  )
+  const input = screen.getByTestId('cmd-bar-search')
+  const list = screen.getByRole('listbox')
+  const control = screen.getByRole('button', { name: 'Add attachment' })
+  fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+  expect(mocks.send).not.toHaveBeenCalled()
+  const editor = EditorView.findFromDOM(input)!
+  act(() =>
+    editor.dispatch({
+      changes: { from: 0, insert: 'ren' },
+      selection: { anchor: 0, head: 3 },
+    })
+  )
+  for (const target of [input, list, control]) {
+    mocks.send.mockClear()
+    fireEvent.keyDown(target, { key: 'Escape' })
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith({ type: 'Close' })
+  }
 })

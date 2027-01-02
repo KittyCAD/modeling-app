@@ -1,3 +1,4 @@
+import { keywords } from '@src/lib/composer/keywords'
 import { Effect } from 'effect'
 import { CommandForm } from '@src/lib/composer/CommandForm'
 import { formContext } from '@src/lib/composer/resolveForm'
@@ -6,6 +7,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useApp } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
 import { Composer, type Props } from '@src/lib/composer/Composer'
+import { draftSteps } from '@src/lib/composer/retrieval'
 import { commandBehavior, disabled } from '@src/lib/composer/registry/commands'
 import {
   composerAttachmentsFacet,
@@ -14,11 +16,14 @@ import {
   composerControlsFacet,
   composerBehaviorsFacet,
 } from '@src/lib/composer/registry/contract'
+import { useSuggestions } from '@src/lib/composer/useSuggestions'
+import { semanticSearchService } from '@src/lib/semanticSearch/registry/contract'
 import {
   useCallback,
   useEffect,
   useMemo,
   useState,
+  useRef,
   useLayoutEffect,
 } from 'react'
 
@@ -33,7 +38,24 @@ export function CommandComposer({
   useSignals()
   const { commands, registry, settings } = useApp()
   const dictation = settings?.current?.value.composer?.onDeviceDictation
+  const catalog = useRef<readonly Command[]>(options)
+  useLayoutEffect(() => {
+    catalog.current = options
+    return () => {
+      catalog.current = []
+    }
+  }, [options])
   const [executing, setExecuting] = useState(false)
+  const [draft, setDraft] = useState(props.initialText ?? '')
+  const search = registry?.optional(semanticSearchService) ?? keywords
+  const chat = props.surface === 'conversation'
+  const query = props.draftText ?? draft
+  const showCommands = !chat || query.startsWith('/')
+  const suggestions = useSuggestions(
+    commands && showCommands ? search : undefined,
+    chat ? query.slice(1) : query,
+    options
+  )
   const renderers = registry?.observe(composerInputsFacet).value ?? noRenderers
   const [form, setForm] = useState<{
     initial: ReturnType<typeof formContext>
@@ -121,14 +143,27 @@ export function CommandComposer({
   )
   const behavior = useMemo(
     () =>
-      commandBehavior(
-        options,
-        choose,
-        sources.flatMap((s) => (s.command ? [s.command] : []))
-      ),
-    [choose, options, sources]
+      showCommands
+        ? commandBehavior(
+            options,
+            choose,
+            () => suggestions ?? [],
+            sources.flatMap((s) => (s.command ? [s.command] : []))
+          )
+        : undefined,
+    [choose, options, suggestions, sources, showCommands]
   )
-  const contributed = registry?.observe(composerBehaviorsFacet).value ?? []
+  const contributed =
+    registry
+      ?.observe(composerBehaviorsFacet)
+      .value.filter((b) => !b.surface || b.surface === props.surface) ?? []
+  // Contributed menus take precedence. A slash query
+  // must never be sent as a chat message when no command is selected.
+  const behaviors = !behavior
+    ? contributed
+    : chat
+      ? [...contributed, { id: behavior.id, menu: behavior.actions }]
+      : [behavior, ...contributed]
   return (
     <Composer
       mode={
@@ -158,8 +193,20 @@ export function CommandComposer({
             }),
         }
       }
-      placeholder="Search commands"
-      behaviors={[behavior, ...contributed]}
+      placeholder="Search or ask"
+      search={search}
+      commands={
+        showCommands
+          ? {
+              options,
+              currentOptions: () => catalog.current,
+              steps: draftSteps(suggestions ?? [], options, disabled),
+              disabled,
+              choose,
+            }
+          : undefined
+      }
+      behaviors={behaviors}
       testId={inline ? undefined : 'cmd-bar-search'}
       onClose={inline ? undefined : () => commands.send({ type: 'Close' })}
       {...props}
@@ -169,6 +216,10 @@ export function CommandComposer({
         ...(props.controls ?? []),
       ]}
       attachmentSources={sources}
+      onDraftChange={(text) => {
+        setDraft(text)
+        props.onDraftChange?.(text)
+      }}
     />
   )
 }

@@ -1,3 +1,9 @@
+import type { SourceRangePrompt } from '@kittycad/lib'
+/** Resolve a pinned selection against the same sources sent with the prompt. */
+export type SourceReference = (source: {
+  current_files: Record<string, number[]>
+  active_file?: string
+}) => Promise<SourceRangePrompt[] | Error>
 import type { Operation } from '@src/lib/commands/operation'
 import type { Props } from '@src/lib/composer/Composer'
 import type { commandForm } from '@src/lib/composer/resolveForm'
@@ -8,6 +14,15 @@ import { contract, Facet, service } from 'plankton'
 import type { Extension } from '@codemirror/state'
 
 export type Surface = 'palette' | 'inline' | 'conversation'
+/** The menu lists available actions. Only a contextual match earns a place
+ * above the input. Changing the target makes a dismissed action relevant again. */
+export interface ComposerShortcut {
+  id: string
+  label: string
+  run: () => void
+  suggestion?: { target: string; priority: number }
+}
+
 export interface ComposerAction {
   id: string
   label: string
@@ -22,6 +37,19 @@ export interface ComposerAction {
   ) => boolean | undefined | Promise<boolean | undefined>
 }
 export interface ComposerInput {
+  commands?: {
+    options: readonly Command[]
+    currentOptions?: () => readonly Command[]
+    steps: readonly {
+      command?: Command
+      argument?: { key: string; value: string }
+    }[]
+    disabled: (command: Command) => boolean
+    choose: (
+      command: Command,
+      defaults?: Record<string, unknown>
+    ) => 'form' | undefined
+  }
   attach?: (files: File[]) => void
   hasFiles?: boolean
   text: string
@@ -42,7 +70,7 @@ export type ComposerDestination =
 /** The destination supplies its active document context. Only message actions receive pins. */
 export interface PromptAttachments {
   files: File[]
-  references: readonly unknown[]
+  references: readonly SourceReference[]
 }
 
 export interface AttachmentTools {
@@ -77,11 +105,19 @@ export interface ComposerAttachmentSource {
     | ({
         revision: unknown
         label: string
-      } & ({ file: File } | { text: string } | { reference: unknown }))
+      } & ({ file: File } | { text: string } | { reference: SourceReference }))
     | undefined
 }
 
+/** Composer can offer a reference. Its contributor owns expansion on send. */
+export interface ComposerReference {
+  token: string
+  descriptions: readonly string[]
+}
+
 export interface ComposerBehavior {
+  surface?: Surface
+  references?: readonly ComposerReference[]
   attachmentContext?: () => EditorAreaGroup | undefined
   preview?: (file: File, pasted: boolean) => ReactNode
   id: string

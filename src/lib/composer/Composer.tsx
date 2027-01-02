@@ -1,3 +1,7 @@
+import { preferredShortcut } from '@src/lib/composer/shortcuts'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { SemanticSearch } from '@src/lib/semanticSearch/registry/contract'
+import { useSuggestedReference } from '@src/lib/composer/useSuggestions'
 import { observeResize } from '@src/lib/observeResize'
 import { useComposerCard } from '@src/lib/composer/useComposerCard'
 import { autoUpdate } from '@floating-ui/dom'
@@ -23,6 +27,8 @@ import type {
   ComposerAction,
   ComposerControl,
   ComposerDestination,
+  ComposerShortcut,
+  ComposerInput,
   ComposerAttachmentSource,
   ComposerBehavior,
   Surface,
@@ -36,6 +42,8 @@ export interface Props {
     collapse: (done: () => void) => void
   ) => ReactNode
   dictation?: DictationPreference
+  search?: SemanticSearch
+  commands?: ComposerInput['commands']
   surface: Surface
   label: string
   placeholder?: string
@@ -51,7 +59,9 @@ export interface Props {
   editorRef?: React.RefObject<HTMLElement | null>
   draftText?: string
   onSubmit?: ComposerAction['run']
+  shortcuts?: readonly ComposerShortcut[]
   destination?: ComposerDestination
+  attachmentContext?: () => EditorAreaGroup | undefined
   attachmentSources?: readonly ComposerAttachmentSource[]
   fileDraft?: ReturnType<typeof useFileDraft>
   preview?: (file: File, pasted: boolean) => ReactNode
@@ -79,6 +89,7 @@ export function Composer(props: Props) {
   const [pending, setPending] = useState(false)
   const [dictating, setDictating] = useState(false)
   const [error, setError] = useState('')
+  const [focused, setFocused] = useState(false)
   const [dismissed, dismiss] = useState(false)
   const sendButton = useRef<HTMLButtonElement>(null)
   const pill = useRef<HTMLDivElement>(null)
@@ -102,20 +113,39 @@ export function Composer(props: Props) {
     editor.focus()
   }
   const localDraft = useFileDraft()
+  const [hidden, hide] = useState(new Map<string, string>())
+  const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
+  const shortcuts =
+    !text &&
+    !props.stop &&
+    !pending &&
+    !disabled &&
+    !dictating &&
+    !props.mode &&
+    !hasFiles
+      ? (props.shortcuts ?? [])
+      : []
   const attachments = useAttachments(
     Array.from(
       new Map(props.attachmentSources?.map((s) => [s.id, s])).values()
     ),
     surface,
-    behaviors.find((b) => b.attachmentContext)?.attachmentContext?.(),
+    (
+      props.attachmentContext ??
+      behaviors.find((b) => b.attachmentContext)?.attachmentContext
+    )?.(),
     props.fileDraft ?? localDraft,
     !!disabled || pending,
     setError,
     () => view.current?.focus(),
     props.preview ?? behaviors.find((b) => b.preview)?.preview,
-    props.destination
+    props.destination,
+    shortcuts
   )
-  const hasFiles = (props.fileDraft ?? localDraft).items.length > 0
+  const suggestion =
+    !attachments.loading &&
+    !attachments.hasPins &&
+    preferredShortcut(shortcuts, hidden)
   const stop = !text.trim() && !hasFiles ? props.stop : undefined
   const input = {
     attach: (props.fileDraft ?? localDraft).append,
@@ -123,6 +153,7 @@ export function Composer(props: Props) {
     surface,
     insert,
     hasFiles,
+    commands: props.commands,
   }
   const menu = behaviors
     .map((b) => b.menu?.(input))
@@ -140,6 +171,34 @@ export function Composer(props: Props) {
       label: props.sendLabel ?? 'Send message',
       message: true,
       run: props.onSubmit,
+    })
+  const reference = useSuggestedReference(
+    focused &&
+      !menu &&
+      !disabled &&
+      !pending &&
+      !dismissed &&
+      !dictating &&
+      !props.mode
+      ? props.search
+      : undefined,
+    text,
+    behaviors
+  )
+  // An unsolicited reference never takes Enter away from the user's message.
+  if (reference)
+    actions.push({
+      id: 'reference:' + reference,
+      label: 'Use ' + reference,
+      explicit: true,
+      run: () => {
+        insert(
+          text.length,
+          text.length,
+          (/\s$/.test(text) ? '' : ' ') + reference + ' '
+        )
+        return false
+      },
     })
   const first = actions.findIndex((a) => !a.disabled && !a.explicit)
   const position = actions.findIndex((a) => a.id === selectedId)
@@ -262,7 +321,12 @@ export function Composer(props: Props) {
       if (!action || action.message)
         for (const behavior of behaviors)
           if (behavior.prepare) message = await behavior.prepare(message)
-      if (view.current !== editor || initial.current.disabled) return
+      if (
+        view.current !== editor ||
+        editor.state.doc.toString() !== text ||
+        initial.current.disabled
+      )
+        return
       const send = action?.run ?? props.onSubmit
       const withAttachments =
         (!action || action.message) && (hasFiles || attachments.hasPins)
@@ -379,8 +443,8 @@ export function Composer(props: Props) {
       if (event.defaultPrevented) return false
       if (
         onClose &&
-        (event.key === 'Escape' ||
-          ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k'))
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === 'k'
       ) {
         event.stopPropagation()
         onClose()
@@ -388,7 +452,7 @@ export function Composer(props: Props) {
       }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return false
-      if (event.key === 'Escape' && open) {
+      if (event.key === 'Escape' && open && !onClose) {
         event.stopPropagation()
         dismiss(true)
         select(undefined)
@@ -457,7 +521,44 @@ export function Composer(props: Props) {
       className={styles.composer}
       data-surface={surface}
       aria-busy={pending || attachments.loading}
+      onKeyDownCapture={(event) => {
+        // Handle Escape before CodeMirror can consume it to clear a selection.
+        // Nested menus and command forms own their own Escape behavior.
+        if (
+          !onClose ||
+          inMode ||
+          (event.key !== 'Escape' && event.code !== 'Escape') ||
+          event.defaultPrevented ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              '[role="menu"], [aria-haspopup][aria-expanded="true"]'
+            )) ||
+          event.nativeEvent.isComposing ||
+          event.nativeEvent.keyCode === 229
+        )
+          return
+        event.preventDefault()
+        event.stopPropagation()
+        onClose()
+      }}
     >
+      {suggestion && (
+        <div className={`${styles.pin} ${styles.suggestion}`}>
+          <button type="button" className="truncate" onClick={suggestion.run}>
+            {suggestion.label}
+          </button>
+          <button
+            type="button"
+            aria-label={'Dismiss ' + suggestion.label}
+            onClick={() => {
+              hide(new Map(hidden).set(suggestion.id, suggestion.target))
+              view.current?.focus()
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div
         ref={pill}
         inert={inMode}
@@ -471,8 +572,10 @@ export function Composer(props: Props) {
             className={styles.editor}
             ref={root}
             onFocus={() => {
+              setFocused(true)
               dismiss(false)
             }}
+            onBlur={() => setFocused(false)}
             onPointerDown={() => dismiss(false)}
           />
           {attachments.menu}
