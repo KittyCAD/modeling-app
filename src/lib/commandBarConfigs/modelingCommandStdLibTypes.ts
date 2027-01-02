@@ -241,7 +241,9 @@ export type RotateCommandArgs = Override<
   }
 >
 
-export type ScaleCommandArgs = PointAndClickCommandArgs<'Scale'>
+export type ScaleCommandArgs = PointAndClickCommandArgs<'Scale'> & {
+  globalOnOpen?: boolean
+}
 
 export type CloneCommandArgs = Override<
   Omit<PointAndClickCommandArgs<'Clone'>, 'geometries'>,

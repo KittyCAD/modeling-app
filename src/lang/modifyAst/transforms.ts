@@ -239,6 +239,7 @@ export function addScale({
   z,
   factor,
   global,
+  globalOnOpen,
   nodeToEdit,
 }: {
   ast: Node<Program>
@@ -250,6 +251,7 @@ export function addScale({
   z?: KclCommandValue
   factor?: KclCommandValue
   global?: boolean
+  globalOnOpen?: boolean
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -307,6 +309,7 @@ export function addScale({
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,
+    labeledSelectionArgNames: global === globalOnOpen ? ['global'] : [],
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for translate
     wasmInstance,
