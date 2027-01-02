@@ -2087,7 +2087,26 @@ describe('ZookeeperConversation', () => {
     expect(scroll.scrollTop).toBe(120)
   })
 
-  test('follows activity and errors until the reader scrolls away', () => {
+  test('follows growing replies and activity until the reader scrolls away', ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers()
+    let grow = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: Element) {
+          if (element.hasAttribute('data-last-exchange')) grow = this.callback
+        }
+        disconnect() {}
+      }
+    )
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
@@ -2133,6 +2152,11 @@ describe('ZookeeperConversation', () => {
     })
     fireEvent.scroll(scrollPane)
 
+    grow()
+    vi.advanceTimersToNextFrame()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1_000, behavior: 'auto' })
+    scrollTo.mockClear()
+
     const started = activity({
       kind: 'tool',
       call_id: 'call-1',
@@ -2145,6 +2169,8 @@ describe('ZookeeperConversation', () => {
     scrollPane.scrollTop = 0
     fireEvent.scroll(scrollPane)
     scrollTo.mockClear()
+    grow()
+    vi.advanceTimersToNextFrame()
     rerender(
       renderConversation([
         ...responses,
