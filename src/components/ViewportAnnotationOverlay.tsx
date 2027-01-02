@@ -49,6 +49,7 @@ const getCanvasPoint = (
   const scaleX = rect.width > 0 ? canvas.width / rect.width : 1
   const scaleY = rect.height > 0 ? canvas.height / rect.height : 1
   return {
+    pointerId: event.pointerId,
     x: (event.clientX - rect.left) * scaleX,
     y: (event.clientY - rect.top) * scaleY,
   }
@@ -215,7 +216,7 @@ export const ViewportAnnotationOverlay = (
 ) => {
   useSignals()
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const lastPoint = useRef<{ x: number; y: number } | null>(null)
+  const lastPoint = useRef<ReturnType<typeof getCanvasPoint> | null>(null)
   const activeToolKey = props.zoodle.activeToolKey.value
   const activeTool = props.zoodle.toolDefinitions[activeToolKey]
   const brushSize = props.zoodle.brushSize.value
@@ -284,7 +285,7 @@ export const ViewportAnnotationOverlay = (
   }
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0) {
+    if (event.button !== 0 || lastPoint.current) {
       return
     }
 
@@ -298,19 +299,23 @@ export const ViewportAnnotationOverlay = (
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!lastPoint.current) {
+    if (lastPoint.current?.pointerId !== event.pointerId) {
       return
     }
     drawTo(event)
   }
 
   const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!lastPoint.current) {
+    if (lastPoint.current?.pointerId !== event.pointerId) {
       return
     }
     drawTo(event)
     lastPoint.current = null
     event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+
+  const cancelStroke = ({ pointerId }: ReactPointerEvent) => {
+    if (lastPoint.current?.pointerId === pointerId) lastPoint.current = null
   }
 
   const clearDrawing = () => {
@@ -387,9 +392,8 @@ export const ViewportAnnotationOverlay = (
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          lastPoint.current = null
-        }}
+        onPointerCancel={cancelStroke}
+        onLostPointerCapture={cancelStroke}
       />
       <ZoodleToolbar
         activeToolKey={activeToolKey}
