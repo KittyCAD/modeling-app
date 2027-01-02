@@ -1,5 +1,4 @@
 import { createCloudLibraryDeleteCommand } from '@src/lib/cloudProjects/libraryDeletion'
-import type { MachineManager } from '@src/lib/MachineManager'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { expect, it, vi } from 'vitest'
@@ -30,7 +29,6 @@ it.each([true, false])(
       input: {
         commands: [command],
         wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
       },
     }).start()
     try {
