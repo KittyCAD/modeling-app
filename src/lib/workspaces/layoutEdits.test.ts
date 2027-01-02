@@ -81,6 +81,38 @@ it('keeps the same placements through nested moves and swaps and saves their new
     )
   )
 })
+it('keeps a collapsed Area across presets without saving or undoing a layout edit', () => {
+  const storage = memory()
+  const open = () => createArrangement(initial, undefined, storage)
+  const destination = open()
+  destination.keepCollapsed('a', initial.layout)
+  destination.keepCollapsed('a', area('other', 'global'))
+  expect(destination.get()).toEqual(initial.layout)
+  destination.keepCollapsed('a', area('old', 'global', 'a', true))
+  expect(leaves(destination.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    false,
+  ])
+  expect(destination.canUndo()).toBe(false)
+  expect(open().get()).toEqual(initial.layout)
+  destination.keepCollapsed('b', area('old', 'global', 'b', true))
+  expect(leaves(destination.get()).map((item) => item.collapsed)).toEqual([
+    true,
+    false,
+  ])
+})
+it('keeps inherited folds out of status edits and saved layouts', () => {
+  const storage = memory()
+  const destination = createArrangement(initial, undefined, storage)
+  destination.keepCollapsed('a', area('old', 'global', 'a', true))
+  destination.setStatus({ start: [], end: [], hidden: ['example'] })
+  expect(leaves(destination.get())[0].collapsed).toBe(true)
+  const reopened = createArrangement(initial, undefined, storage)
+  expect(reopened.get()).toEqual(initial.layout)
+  expect(reopened.statusBar.value.hidden).toContain('example')
+  destination.revealPlacement('a')
+  expect(destination.get()).toEqual(initial.layout)
+})
 it('removes only the selected placement and refuses to remove the last one', () => {
   const remaining = removeArea(initial.layout, 'b')
   expect(remaining).toEqual(area('a', 'global'))

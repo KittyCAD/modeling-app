@@ -96,11 +96,6 @@ interface PendingTurn extends QuickPromptPreview {
 
 export interface LegacyZookeeperSessionControllerDependencies {
   accountId?: ReadonlySignal<string | undefined>
-  canResumeConversation?: (
-    id: string,
-    token: string,
-    signal: AbortSignal
-  ) => Promise<boolean>
   reasoningModes?: ReasoningModes
   notifications?: ReadonlySignal<Notifications | undefined>
   apiToken: string
@@ -171,6 +166,8 @@ export interface QueuedMessage {
   migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
 }
 
+type FirstPrompt = Pick<QueuedMessage, 'text' | 'mode' | 'attachments'>
+
 interface QueuedPrompt extends QueuedMessage {
   context?: QueuedProjectContext
   quickConversationId?: string
@@ -221,11 +218,10 @@ export interface ZookeeperSessionController {
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
   readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
-  readonly conversationLookupFailed: ReadonlySignal<boolean>
   cancel(): void
   cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
-  startConversation(): Promise<void>
+  startConversation(first?: FirstPrompt): Promise<void>
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
@@ -386,8 +382,6 @@ class SessionController implements ZookeeperSessionController {
   private activeSubmission: { messageId: string } | undefined
   private lastSavedConversationId: string | undefined
   private lookupLoaded = false
-  private readonly retryLookup = signal<(() => void) | undefined>()
-  readonly conversationLookupFailed = computed(() => !!this.retryLookup.value)
   private readonly persistenceOperations = new Set<Promise<void>>()
   private reconnectAfterLookup = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
@@ -1083,12 +1077,6 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.showManualConnectSignal.value = false
-    const retry = this.retryLookup.peek()
-    if (retry) {
-      this.retryLookup.value = undefined
-      retry()
-      return
-    }
     const snapshot = this.actor.getSnapshot()
     const actorConversationId = snapshot.context.conversationId
     if (actorConversationId === undefined && !this.lookupLoaded) {
@@ -1143,8 +1131,27 @@ class SessionController implements ZookeeperSessionController {
     }
   }
 
-  startConversation() {
-    return this.switchConversation(undefined)
+  startConversation(first?: FirstPrompt) {
+    if (!first) return this.switchConversation(undefined)
+    if (!this.active || !this.projectInputs())
+      return Promise.reject(
+        new Error('Open a project file to start Zookeeper.')
+      )
+    if (
+      this.isClearingChatSignal.peek() ||
+      this.restoringMigration ||
+      this.hasPendingWork.peek() ||
+      this.queueSignal.peek().length ||
+      !this.isReadyForPrompt(this.actor.getSnapshot())
+    )
+      return Promise.reject(
+        new Error('Wait for Zookeeper to finish before starting a new chat.')
+      )
+    return this.switchConversation(undefined, undefined, {
+      ...first,
+      id: crypto.randomUUID(),
+      context: this.shellContext(),
+    })
   }
 
   openConversation(conversationId: string) {
@@ -1156,7 +1163,8 @@ class SessionController implements ZookeeperSessionController {
 
   private async switchConversation(
     conversationId: string | undefined,
-    onSwitched?: () => void
+    onSwitched?: () => void,
+    first?: QueuedPrompt
   ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
@@ -1184,14 +1192,15 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.steeredId = null
-    this.queueSignal.value = []
-    this.switchingQuickPrompt.value = undefined
-    this.pendingTurn.value = undefined
-    this.lookupLoaded = true
-    this.retryLookup.value = undefined
-    this.savedConversationId = conversationId
-    this.lastSavedConversationId = conversationId
-    this.currentConversationIdSignal.value = conversationId
+    batch(() => {
+      this.queueSignal.value = first ? [first] : []
+      this.switchingQuickPrompt.value = undefined
+      this.pendingTurn.value = undefined
+      this.lookupLoaded = true
+      this.savedConversationId = conversationId
+      this.lastSavedConversationId = conversationId
+      this.currentConversationIdSignal.value = conversationId
+    })
 
     const projectId = this.projectId
     const clearSelection =
@@ -1538,10 +1547,7 @@ class SessionController implements ZookeeperSessionController {
       abruptlyClosed,
     } = snapshot.context
     this.currentConversationIdSignal.value =
-      id ??
-      ('projectHost' in this.deps || !this.lookupLoaded
-        ? this.savedConversationId
-        : undefined)
+      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1846,42 +1852,7 @@ class SessionController implements ZookeeperSessionController {
       this.conversationIdsSignal.value = ids
       const resume =
         'projectHost' in this.deps ? this.deps.resumeConversationId : undefined
-      const id = resumeId && resume && ids.includes(resume) ? resume : resumeId
-      const check = this.deps.canResumeConversation
-      if (
-        !check ||
-        !id ||
-        id === uuidNIL ||
-        initial !== undefined ||
-        this.deps.background
-      ) {
-        finish(id)
-        return
-      }
-      const verify = async () => {
-        const token = this.apiToken
-        try {
-          const owned = await check(id, token, this.lifetime.signal)
-          if (token === this.apiToken) {
-            finish(owned ? id : undefined)
-            return
-          }
-        } catch (error) {
-          if (!this.active || this.lookupLoaded) {
-            return
-          }
-          reportRejection(error)
-        }
-        if (!this.active || this.lookupLoaded) {
-          return
-        }
-        // Only a completed lookup can rule out a saved conversation.
-        this.savedConversationId = id
-        this.currentConversationIdSignal.value = id
-        this.reconnectAfterLookup = false
-        this.retryLookup.value = () => void verify()
-      }
-      void verify()
+      finish(resumeId && resume && ids.includes(resume) ? resume : resumeId)
     }
     if (this.deps.background) {
       applyHistory(

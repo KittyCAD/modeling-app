@@ -79,6 +79,29 @@ it('keeps drawer choices in order and sends the fifth reply once', async () => {
   expect(reply).toHaveBeenCalledExactlyOnceWith('Titanium')
 })
 
+it('skips blank bullets between drawer reply choices', () => {
+  render(
+    <ConversationQuestionPreview
+      projectName="Bracket"
+      anchor={document.createElement('button')}
+      question={'Which thickness?\n- 2 mm\n-  \n- 4 mm\n- 6 mm\n- 8 mm'}
+      onReply={vi.fn()}
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+      onDismiss={vi.fn()}
+    />
+  )
+
+  expect(screen.queryByRole('button', { name: '' })).toBeNull()
+  const choices = screen.getAllByRole('button', { name: /mm$/ })
+  expect(choices.map((button) => button.textContent)).toEqual([
+    '2 mm',
+    '4 mm',
+    '6 mm',
+    '8 mm',
+  ])
+})
+
 it('shows Snapshot and Zoodle in the Home composer only while capture is available', () => {
   const onAnnotateScreenshot = vi.fn()
   const onCaptureScreenshot = vi.fn()

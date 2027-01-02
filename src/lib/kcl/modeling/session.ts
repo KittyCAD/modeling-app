@@ -1,3 +1,4 @@
+import isEqual from 'react-fast-compare'
 import { canAutomaticallyRecoverEngine } from '@src/lib/engineConnection/recovery'
 import type { CameraViewState } from '@kittycad/lib'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
@@ -40,6 +41,7 @@ function opening<Resource>() {
     // Set after `execute` calls `frameModel` for the first successful streamed
     // model. Later edits/reattachments and recovered connections retain the user's camera.
     framed: false,
+    initialCamera: undefined as CameraViewState | undefined,
     // `beginOpeningAttempt` installs the startup deadline; each `execute` has
     // its own run timer.
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -106,8 +108,18 @@ export function createKclSession<
       active &&
       active.presentation !== 'geometry-only' &&
       (attempt.framed || (active.presentation === 'local' && !savedCamera))
-    )
-      savedCamera = { view: active.snapshotCamera(), projection }
+    ) {
+      const view = active.snapshotCamera()
+      // This scene is retiring. Restoring its untouched default camera would
+      // consume the next scene's first fit before a model loads.
+      if (
+        active.presentation === 'local' &&
+        isEqual(view, attempt.initialCamera) &&
+        active.localHost?.claimInitialCameraFrame?.()
+      )
+        return
+      savedCamera = { view, projection }
+    }
   }
   const retry = (consumeBudget = true) => {
     cancelRetry()
@@ -211,6 +223,8 @@ export function createKclSession<
         return
       }
       clearTimeout(owner.timer)
+      if (opened.presentation === 'local')
+        owner.initialCamera = opened.snapshotCamera()
       if (opened.presentation !== 'geometry-only')
         element.appendChild(opened.element)
       resource.value = opened
@@ -511,18 +525,36 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        // Large models can need many sequential round trips. Only modeling
-        // replies count as progress, so socket traffic cannot mask a stalled run.
-        const timeout = () =>
-          fail(
-            new Error(
-              'KCL execution timed out. Return to this view to reconnect.'
-            ),
-            owner
-          )
+        // A remote project sends one reply and has its own command timeout.
+        // Views can share a connection, so a different request cannot extend
+        // the wait. Only a modeling reply starts a fresh inactivity window.
+        let executing = true
+        const timeout = (waitingFor?: Promise<unknown>) => {
+          const project = Object.values(
+            scene.commands?.pendingCommands ?? {}
+          ).find(({ command }) => command.type === 'exec_kcl_project')?.promise
+          if (
+            executing &&
+            project &&
+            (!waitingFor || waitingFor === project) &&
+            !signal.aborted &&
+            scene.isConnected()
+          ) {
+            timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS, project)
+          } else {
+            fail(
+              new Error(
+                'KCL execution timed out. Return to this view to reconnect.'
+              ),
+              owner
+            )
+          }
+        }
         let timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
         const onResponse = () => {
-          if (signal.aborted) return
+          if (!executing || signal.aborted) {
+            return
+          }
           clearTimeout(timer)
           timer = setTimeout(timeout, EXECUTION_INACTIVITY_MS)
         }
@@ -533,6 +565,7 @@ export function createKclSession<
         try {
           const work = async () => {
             const result = await scene.runtime.execute(sources, configuration)
+            executing = false
             if (!current(owner) || signal.aborted)
               return new Error('KCL execution was cancelled')
             if (scene.presentation !== 'geometry-only')

@@ -170,7 +170,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.undo',
       title: 'Undo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+z'],
       command: APP_COMMAND_IDS.editor.undo,
     },
@@ -186,7 +186,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'editor.redo',
       title: 'Redo',
-      when: FILE_KEYMAP_SCOPES,
+      when: [...FILE_KEYMAP_SCOPES, PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
       keystrokes: ['mod+shift+z'],
       command: APP_COMMAND_IDS.editor.redo,
     },

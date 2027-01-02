@@ -814,6 +814,9 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
   }
 }
 
+const tagExpressionError =
+  'Use the code editor to preserve this tag expression.'
+
 /**
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
@@ -865,6 +868,9 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
   const toleranceResult = await extractOptionalKclArgument(
     code,
     operation,
@@ -886,8 +892,10 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
+  const tangentChain = extractBooleanArgument(operation, 'tangentChain')
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    tangentChain,
+    tangentChainOnOpen: tangentChain,
     selection,
     radius,
     tolerance,
@@ -960,6 +968,9 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
 
   const tagValue = operation.labeledArgs.tag?.value
   const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
+  if (tagValue && extractStringArgument(code, operation, 'tag') !== `$${tag}`) {
+    return { reason: tagExpressionError }
+  }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -1688,17 +1699,17 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  // counterClockWise boolean arg (optional)
-  let ccw: boolean | undefined
-  if ('ccw' in operation.labeledArgs && operation.labeledArgs.ccw) {
-    ccw =
-      code.slice(...operation.labeledArgs.ccw.sourceRange.map(boundToUtf16)) ===
-      'true'
+  const ccw = extractBooleanArgument(operation, 'ccw')
+
+  // Direction alone loses an offset or a named reference.
+  if (
+    axis &&
+    axisArg &&
+    code.slice(...axisArg.sourceRange.map(boundToUtf16)).trim() !== axis
+  ) {
+    axis = 'Existing'
   }
 
-  // Assemble the default argument values for the Offset Plane command,
-  // with `nodeToEdit` set, which will let the Offset Plane actor know
-  // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Helix'] = {
     mode,
     axis,
@@ -2045,12 +2056,14 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: "Couldn't retrieve distance argument" }
   }
 
+  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
     axis,
-    useOriginal: extractBooleanArgument(operation, 'useOriginal'),
+    useOriginal,
+    useOriginalOnOpen: useOriginal,
     nodeToEdit,
   }
   return {
@@ -3909,7 +3922,7 @@ async function prepareToEditTranslate({
   let x: KclCommandValue | undefined = undefined
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.x.sourceRange.map(boundToUtf16)),
@@ -3955,13 +3968,6 @@ async function prepareToEditTranslate({
   }
   const xyz = xyzResult
 
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -3999,9 +4005,6 @@ async function prepareToEditScale({
     }
   }
 
-  /** Version of `toUtf16` bound to our code, for mapping source range values. */
-  const boundToUtf16 = (n: number) => toUtf16(n, code)
-
   const objects = retrieveUnlabeledSelectionsForEdit(operation, artifactGraph)
 
   // 2. Convert the x y z arguments from a string to a KCL expression
@@ -4009,7 +4012,7 @@ async function prepareToEditScale({
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
   let factor: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const res = await extractKclArgument(code, operation, 'x', rustContext)
     if ('error' in res) return { reason: res.error }
@@ -4029,12 +4032,6 @@ async function prepareToEditScale({
     const res = await extractKclArgument(code, operation, 'factor', rustContext)
     if ('error' in res) return { reason: res.error }
     factor = res
-  }
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
   }
 
   // 3. Assemble the default argument values for the command,
@@ -4083,7 +4080,7 @@ async function prepareToEditRotate({
   let roll: KclCommandValue | undefined = undefined
   let pitch: KclCommandValue | undefined = undefined
   let yaw: KclCommandValue | undefined = undefined
-  let global: boolean | undefined
+  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.roll) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.roll.sourceRange.map(boundToUtf16)),
@@ -4129,13 +4126,6 @@ async function prepareToEditRotate({
     return { reason: angleResult.error }
   }
   const angle = angleResult
-
-  if (operation.labeledArgs.global) {
-    global =
-      code.slice(
-        ...operation.labeledArgs.global.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know

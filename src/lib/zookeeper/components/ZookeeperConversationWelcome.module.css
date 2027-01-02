@@ -58,16 +58,15 @@
 .badge {
   @apply shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold;
   background-color: color-mix(in srgb, var(--chat-accent) 14%, transparent);
+}
+
+.badge,
+.banner a {
   color: color-mix(
     in srgb,
     var(--chat-accent) 40%,
     oklch(var(--_foreground-default))
   );
-}
-
-:global(:root:not([data-chat-color-scheme="blue"]) body:not(.dark)) .badge {
-  background-color: var(--chat-action-bg);
-  color: var(--chat-accent);
 }
 
 @container zookeeper (height < 26rem) or (width < 17rem) {

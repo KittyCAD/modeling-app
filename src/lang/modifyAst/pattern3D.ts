@@ -204,6 +204,7 @@ export function addPatternLinear3D({
   axis,
   wasmInstance,
   useOriginal,
+  useOriginalOnOpen,
   nodeToEdit,
 }: {
   ast: Node<Program>
@@ -214,6 +215,7 @@ export function addPatternLinear3D({
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
   useOriginal?: boolean
+  useOriginalOnOpen?: boolean
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -302,6 +304,10 @@ export function addPatternLinear3D({
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
+    labeledSelectionArgNames:
+      useOriginalOnOpen !== undefined && useOriginal === useOriginalOnOpen
+        ? ['useOriginal']
+        : [],
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,

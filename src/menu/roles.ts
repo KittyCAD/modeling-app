@@ -2,6 +2,7 @@
 // what labels should belong to what grouping
 import type { Menu, MenuItemConstructorOptions } from 'electron'
 import type {
+  CONVERT_TO_KCL_LABEL,
   EXPORT_MODEL_LABEL,
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
@@ -35,6 +36,7 @@ type FileRoleLabel =
   | 'Share Part via Zoo Link'
   | 'Project Settings'
   | 'Add File to Project'
+  | typeof CONVERT_TO_KCL_LABEL
   | 'User Default Units'
 
 type EditRoleLabel =
