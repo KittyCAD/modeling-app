@@ -29,7 +29,7 @@ describe('Deleting operations from a pipe', () => {
     async (name, call, rejectNested = false) => {
       const { instance, rustContext } =
         await buildTheWorldAndNoEngineConnection()
-      const sketch = `@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+      const sketch = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 profile = sketch(on = XY) {
   ring = circle(center = [var 0mm, var 0mm], start = [var 5mm, var 0mm])

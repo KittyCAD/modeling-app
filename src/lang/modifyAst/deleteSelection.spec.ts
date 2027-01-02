@@ -61,7 +61,7 @@ describe('deleteSelectionPromise', () => {
     'deletes the import when an internal sketch shares its code reference (explicit artifact: %s)',
     async (explicitArtifact) => {
       const code =
-        '@settings(kclVersion = 2.0)\nimport "part.kcl" as part\nkeep = 12'
+        '@settings(kclVersion = 3.0)\nimport "part.kcl" as part\nkeep = 12'
       const ast = assertParse(code, world.instance)
       const statement = ast.body[0]
       const codeRef = codeRefFromRange([statement.start, statement.end, 0], ast)
@@ -102,7 +102,7 @@ describe('deleteSelectionPromise', () => {
       const updatedAst = vi.mocked(updateModelingState).mock.calls[0][0]
       expect(recast(updatedAst, world.instance)).toBe(
         recast(
-          assertParse('@settings(kclVersion = 2.0)\nkeep = 12', world.instance),
+          assertParse('@settings(kclVersion = 3.0)\nkeep = 12', world.instance),
           world.instance
         )
       )
@@ -114,7 +114,7 @@ describe('deleteSelectionPromise', () => {
   it.each(['sketchBlock', 'sketchBlockConstraint'] as const)(
     'retains Rust API dispatch for a local %s',
     async (type) => {
-      const code = `@settings(kclVersion = 2.0)
+      const code = `@settings(kclVersion = 3.0)
 s = sketch(on = XY) {
   line1 = line(start = [0, 10], end = [20, 10])
   horizontal(line1)
@@ -184,7 +184,7 @@ s = sketch(on = XY) {
   )
 
   it('still deletes an ordinary transform through the AST path', async () => {
-    const geometry = `@settings(kclVersion = 2.0)
+    const geometry = `@settings(kclVersion = 3.0)
 s = sketch(on = XY) {
   line1 = line(start = [0, 10], end = [20, 10])
   line2 = line(start = [20, 10], end = [0, 30])

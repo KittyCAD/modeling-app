@@ -257,7 +257,7 @@ mod tests {
     use crate::MockConfig;
     use crate::Program;
 
-    const REGION_SETUP: &str = r#"@settings(defaultLengthUnit = mm, kclVersion = 2.0, experimentalFeatures = allow)
+    const REGION_SETUP: &str = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0, experimentalFeatures = allow)
 
 profileSketch = sketch(on = XY) {
   c = circle(start = [var 25mm, var 0mm], center = [var 20mm, var 0mm])
@@ -339,8 +339,8 @@ pathSketch = sketch(on = XZ) {
     async fn reused_sweep_region_reports_the_workaround_at_the_second_use() {
         let code = format!(
             "{REGION_SETUP}{PATH_SETUP}\
-first = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n\
-second = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n"
+first = sweep(sharedRegion, path = [pathSketch.path])\n\
+second = sweep(sharedRegion, path = [pathSketch.path])\n"
         );
 
         assert_mock_error(
@@ -383,7 +383,7 @@ second = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n"
             (
                 "sweep",
                 format!(
-                    "{REGION_SETUP}{PATH_SETUP}first = sweep(sharedRegion, path = [pathSketch.path], version = 2)\nsecond = extrude(sharedRegion, length = 20mm)\n"
+                    "{REGION_SETUP}{PATH_SETUP}first = sweep(sharedRegion, path = [pathSketch.path])\nsecond = extrude(sharedRegion, length = 20mm)\n"
                 ),
             ),
             (
@@ -424,7 +424,7 @@ second = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n"
                 "sweep",
                 "hide",
                 format!(
-                    "{REGION_SETUP}{PATH_SETUP}first = sweep(sharedRegion, path = [pathSketch.path], version = 2)\nhide(sharedRegion)\n"
+                    "{REGION_SETUP}{PATH_SETUP}first = sweep(sharedRegion, path = [pathSketch.path])\nhide(sharedRegion)\n"
                 ),
             ),
             (
@@ -464,9 +464,7 @@ second = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n"
             ),
             (
                 "sweep",
-                format!(
-                    "{REGION_SETUP}{PATH_SETUP}sweep([sharedRegion, sharedRegion], path = [pathSketch.path], version = 2)\n"
-                ),
+                format!("{REGION_SETUP}{PATH_SETUP}sweep([sharedRegion, sharedRegion], path = [pathSketch.path])\n"),
             ),
         ];
 
@@ -487,7 +485,7 @@ second = sweep(sharedRegion, path = [pathSketch.path], version = 2)\n"
     async fn same_region_sweep_profile_and_path_remains_live() {
         let code = format!(
             "{REGION_SETUP}\
-first = sweep(sharedRegion, path = sharedRegion, version = 2)\n\
+first = sweep(sharedRegion, path = sharedRegion)\n\
 after = hide(sharedRegion)\n"
         );
 
@@ -590,7 +588,7 @@ newPolygon = polygon(sharedRegion, radius = 2mm, numSides = 5, center = [60mm, 0
 
     #[tokio::test(flavor = "multi_thread")]
     async fn multiple_regions_from_the_original_sketch_are_independently_consumable() {
-        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 profileSketch = sketch(on = XY) {
   c = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])
@@ -607,7 +605,7 @@ second = extrude(secondRegion, length = 20mm)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn sketch_block_results_are_not_tracked_as_regions() {
-        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+        let code = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 profileSketch = sketch(on = XY) {
   c = circle(start = [var 10mm, var 0mm], center = [var 0mm, var 0mm])

@@ -92,7 +92,7 @@ async fn kcl_test_cached_lego_batches_are_between_begin_and_end_execution() {
 }
 
 async fn lego_batches_are_between_begin_and_end_execution(use_cache: bool) {
-    let mut ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(KclVersion::V2)
+    let mut ctx = kcl_lib::ExecutorContext::new_geometry_only_with_version(KclVersion::V3)
         .await
         .unwrap();
     let mut graphics_state = crate::enable_cpu_graphics(&mut ctx).await;

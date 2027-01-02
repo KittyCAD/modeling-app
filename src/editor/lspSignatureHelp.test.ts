@@ -82,7 +82,7 @@ describe('LSP signature help', () => {
   })
 
   it('does not request signature help when pasting or repasting a program', async () => {
-    const code = `@settings(defaultLengthUnit = mm, kclVersion = 2.0)
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   a = line(start = [0, 0], end = [4, 0])

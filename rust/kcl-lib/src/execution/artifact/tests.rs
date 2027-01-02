@@ -6,7 +6,7 @@ use super::*;
 async fn offset_plane_artifact_transform_includes_function_local_planes_and_units() {
     let result = crate::execution::parse_execute(
         r#"
-@settings(kclVersion = 2.0, defaultLengthUnit = in)
+@settings(kclVersion = 3.0, defaultLengthUnit = in)
 fn makePlanes() {
     first = offsetPlane(XZ, offset = 1in)
     second = offsetPlane(first, offset = 20mm)
@@ -49,7 +49,7 @@ result = makePlanes()
 async fn offset_plane_artifact_transform_survives_sketch_commands_merge_and_clone() {
     let result = crate::execution::parse_execute(
         r#"
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 plane = offsetPlane(XY, offset = 20mm)
 sketch(on = plane) {
     segment = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
@@ -114,7 +114,7 @@ sketch(on = plane) {
 async fn plane_visibility_hides_xy_sketch_support_but_keeps_unused_offset() {
     let result = crate::execution::parse_execute(
         r##"
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 plane001 = offsetPlane(XY, offset = 20mm)
 triangle = sketch(on = XY) {
     a = line(start = [var 0, var 0], end = [var 60, var 0])

@@ -1,4 +1,4 @@
-@settings(experimentalFeatures = allow)
+@settings(kclVersion = 3.0, experimentalFeatures = allow)
 
 sketch(on = YZ) {
   line(start = [var -5mm, var 8mm], end = [var -5mm, var -20mm])

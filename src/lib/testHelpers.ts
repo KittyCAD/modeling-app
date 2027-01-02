@@ -19,7 +19,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { expect } from 'vitest'
 
-export const clonedRegionBody = `@settings(kclVersion = 2.0)
+export const clonedRegionBody = `@settings(kclVersion = 3.0)
 
 rectangleSketch = sketch(on = XY) {
   line1 = line(start = [var 0.42mm, var 0.91mm], end = [var 3.1mm, var 0.91mm])

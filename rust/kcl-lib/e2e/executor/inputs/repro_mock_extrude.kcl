@@ -1,4 +1,4 @@
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 // Demonstrates the bug at https://github.com/KittyCAD/modeling-app/issues/12498
 
@@ -60,7 +60,6 @@ sweep001 = sweep(
   sketch001.line4,
   path = sketch001.line1,
   bodyType = SURFACE,
-  version = 2,
   translateProfileToPath = false,
   orientProfilePerpendicular = false,
 )
