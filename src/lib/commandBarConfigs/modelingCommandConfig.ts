@@ -11,6 +11,7 @@ import { findUniqueName } from '@src/lang/create'
 import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createModelingCodemodReviewValidation } from '@src/lang/modifyAst/modelingCodemod'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
+import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import type { Artifact, PathToNode } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import {
@@ -1009,6 +1010,23 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
       overrides: {
         face: {
           inputType: 'selection',
+          validation: async ({ data, context, machineContext }) => {
+            if (isEditingNode(context)) return true
+            const face = hasProperty(data, 'face') ? data.face : data
+            if (!isSelections(face) || !machineContext) return false
+            if (face.graphSelections.length !== 1)
+              return 'Select a single flat face.'
+            const graph = machineContext.kclManager.artifactGraph
+            const [{ artifact, entityRef, codeRef }] = face.graphSelections
+            const selected =
+              artifact ??
+              (entityRef?.type === 'face'
+                ? graph.get(entityRef.face_id)
+                : codeRef && getArtifactFromRange(codeRef.range, graph))
+            return selected?.type === 'edgeCut' && selected.subType === 'fillet'
+              ? 'Select a flat face.'
+              : true
+          },
           selectionTypes: ['cap', 'wall', 'edgeCut'],
           multiple: false,
           hidden: isEditingNodeSelection,
