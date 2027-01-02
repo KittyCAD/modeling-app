@@ -154,8 +154,14 @@ export function useOpenManufacture() {
       ('job' in destination || destination.action === 'all-jobs')
     ) {
       // Revising a job also navigates to the list, with the form already open.
-      if ('job' in destination)
-        registry.required(factoryService).peek().view.close()
+      if ('job' in destination) {
+        const { view } = registry.required(factoryService).peek()
+        const tabId = view.target.peek()?.tabId
+        const owner = tabs.items.peek().find((tab) => tab.id === tabId)
+        // A global job supersedes pending navigation but leaves project forms in place.
+        if (owner?.scope === 'project') view.beginNavigation()
+        else view.close()
+      }
       return tabs.openGlobal(
         { kind: 'destination', workspace: 'manufacture' },
         'manufacturing',

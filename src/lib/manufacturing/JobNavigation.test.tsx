@@ -33,7 +33,7 @@ const tabStore = {
   items: signal<
     {
       id: string
-      scope: 'global'
+      scope: 'global' | 'project'
       href: string
       resource?: { kind: string; id: string }
     }[]
@@ -192,6 +192,23 @@ it('reveals jobs and new quotes in the existing Manufacturing tab', async () => 
   expectJob(id)
   expect(view.target.peek()).toBeUndefined()
   expect(account.draft.peek()).toBe(draft)
+})
+
+it('keeps a quote in its project pane when job details open in a global tab', () => {
+  const id = '26ff3cf1-6ba5-4794-a7b6-6b0780f076de'
+  tabStore.items.value = [
+    { id: 'project', scope: 'project', href: '/project/plate' },
+  ]
+  jobs.value = [{ id, title: 'Plate', status: 'New' }]
+  const { view } = factory.peek()
+  view.open('project', 'left')
+  const pending = view.beginNavigation()
+  render(<Manufacturing />)
+  fireEvent.click(screen.getByRole('button', { name: 'Plate' }))
+  fireEvent.click(screen.getByText('View Job Details'))
+  expectJob(id)
+  expect(pending()).toBe(false)
+  expect(view.target.peek()).toEqual({ tabId: 'project', placementId: 'left' })
 })
 
 it.each(['', '?workspace=manufacture'])(
