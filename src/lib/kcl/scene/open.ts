@@ -551,6 +551,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly commands?: Pick<ConnectionManager, 'pendingCommands'>
   readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
@@ -630,6 +631,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      commands: { pendingCommands: manager.pendingCommands },
       send: connection.send,
       runtime,
       isConnected: watch.isConnected,
