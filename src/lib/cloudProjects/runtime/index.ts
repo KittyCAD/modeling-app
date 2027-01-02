@@ -56,7 +56,7 @@ interface OpenCloudProject {
   acknowledgedPaths: Set<string>
   queue: Promise<unknown>
   generation: number
-  needsReconciliation: boolean
+  needsReconciliation: false | 'write' | 'drop'
   observedRevision: RemoteProject['revision']
 }
 
@@ -218,11 +218,12 @@ export function createCloudProjectRuntime(
   }
   const collect = async (
     directory: string,
+    source = memory,
     base = directory,
     emptyDirectories: string[] = []
   ): Promise<ProjectArchiveFile[]> => {
     const result: ProjectArchiveFile[] = []
-    const names = (await memory.readdir(directory)).filter(
+    const names = (await source.readdir(directory)).filter(
       (name) => directory !== base || name !== CLOUD_DIRECTORIES_FILE
     )
     if (directory !== base && names.length === 0)
@@ -231,22 +232,22 @@ export function createCloudProjectRuntime(
       )
     for (const name of names) {
       const path = paths.join(directory, name)
-      if (((await memory.stat(path)).mode & 0o170000) === 0o040000)
-        result.push(...(await collect(path, base, emptyDirectories)))
+      if (((await source.stat(path)).mode & 0o170000) === 0o040000)
+        result.push(...(await collect(path, source, base, emptyDirectories)))
       else
         result.push({
           relativePath: paths.relative(base, path).replaceAll('\\', '/'),
-          data: await memory.readFile(path),
+          data: await source.readFile(path),
         })
     }
     if (directory === base) {
       const metadataPath = paths.join(base, CLOUD_DIRECTORIES_FILE)
       if (emptyDirectories.length) {
         const data = encodeCloudDirectories(emptyDirectories)
-        await memory.writeFile(metadataPath, data)
+        await source.writeFile(metadataPath, data)
         result.push({ relativePath: CLOUD_DIRECTORIES_FILE, data })
       } else {
-        await memory.rm(metadataPath, { force: true })
+        await source.rm(metadataPath, { force: true })
       }
     }
     return result
@@ -314,7 +315,7 @@ export function createCloudProjectRuntime(
     // A rejected retry can be an acknowledgement of our own earlier upload.
     // Keep its waiting edits valid unless the downloaded contents actually differ.
     if (!submitted && !alreadyInvalidated) project.generation += 1
-    project.needsReconciliation = true
+    project.needsReconciliation ||= 'write'
     clearThumbnail(id)
     let remote: RemoteProject
     let archive: ProjectArchiveFile[]
@@ -359,21 +360,34 @@ export function createCloudProjectRuntime(
     if (submitted && !alreadyInvalidated) project.generation += 1
     await hydrate(id, archive)
     acknowledge(id, remote, archive)
-    adopted(id, archive, true)
+    // A failed drop never submitted the editor's newer text. Honor its dirty flag.
+    adopted(id, archive, alreadyInvalidated !== 'drop')
     for (const listener of reconciliationListeners)
       listener(pathFor(id), archive)
     notify([{ path: pathFor(id), eventType: 'change' }])
     return archive
   }
+  const withThumbnail = (
+    files: ProjectArchiveFile[],
+    bytes?: Uint8Array<ArrayBuffer>
+  ) =>
+    bytes
+      ? [
+          ...files.filter((file) => file.relativePath !== PROJECT_IMAGE_NAME),
+          { relativePath: PROJECT_IMAGE_NAME, data: bytes },
+        ]
+      : files
   const commit = async (
     id: string,
     snapshot?: ProjectArchiveFile[],
     requestConfig = config(),
-    reconcileOnConflict = true
+    mode: 'reconcile' | 'rollback' | 'stage' = 'reconcile'
   ) => {
     const project = opened.get(id)
     if (!project) return Promise.reject(new Error('Cloud project is not open.'))
     if (project.needsReconciliation) return reconcile(id, requestConfig)
+    if (project.remote.access?.can_edit === false)
+      return Promise.reject(new Error('This project is read-only.'))
     const revision = project.remote.revision
     if (
       revision === undefined ||
@@ -384,13 +398,9 @@ export function createCloudProjectRuntime(
         new Error('Cloud project is missing its revision; save canceled.')
       )
     }
-    let archive = snapshot ?? (await collect(pathFor(id)))
+    const files = snapshot ?? (await collect(pathFor(id)))
     const thumbnail = pendingThumbnails.get(id)
-    if (thumbnail)
-      archive = [
-        ...archive.filter((file) => file.relativePath !== PROJECT_IMAGE_NAME),
-        { relativePath: PROJECT_IMAGE_NAME, data: thumbnail.bytes },
-      ]
+    const archive = withThumbnail(files, thumbnail?.bytes)
     const currentPaths = new Set(archive.map((f) => f.relativePath))
     let remote: RemoteProject
     try {
@@ -405,21 +415,30 @@ export function createCloudProjectRuntime(
         ),
       })
     } catch (error) {
-      if (
-        reconcileOnConflict &&
-        error instanceof api.CloudApiError &&
-        error.status === 409
-      )
-        return reconcile(id, requestConfig, archive)
+      if (error instanceof api.CloudApiError && error.status === 409) {
+        if (mode === 'reconcile') return reconcile(id, requestConfig, archive)
+        if (mode === 'stage') {
+          // Invalidate queued writes without replacing the editor beneath the user.
+          project.generation++
+          project.needsReconciliation = 'drop'
+          return Promise.reject(
+            new Error(
+              'The cloud project changed. Retry to reload it, then drop the files again.'
+            )
+          )
+        }
+      }
       return Promise.reject(error)
     }
     if (config().accountId !== requestConfig.accountId)
       return Promise.reject(new Error('Cloud account changed during save.'))
+    if (mode === 'stage') await hydrate(id, archive)
     if (thumbnail) {
-      await memory.writeFile(
-        paths.join(pathFor(id), PROJECT_IMAGE_NAME),
-        thumbnail.bytes
-      )
+      if (mode !== 'stage')
+        await memory.writeFile(
+          paths.join(pathFor(id), PROJECT_IMAGE_NAME),
+          thumbnail.bytes
+        )
       if (pendingThumbnails.get(id) === thumbnail) clearThumbnail(id)
     }
     acknowledge(id, remote, archive)
@@ -427,17 +446,22 @@ export function createCloudProjectRuntime(
   }
   const enqueue = <T>(
     id: string,
-    work: (previousState: CloudSaveState | undefined) => Promise<T>,
+    work: (
+      previousState: CloudSaveState | undefined,
+      backing: IZooDesignStudioFS
+    ) => Promise<T>,
     {
       persist = true,
       reportSaveFailure = true,
       allowReconciliation = false,
       rollbackOnFailure = false,
+      stageUntilSaved = false,
     }: {
       persist?: boolean
       reportSaveFailure?: boolean
       allowReconciliation?: boolean
       rollbackOnFailure?: boolean
+      stageUntilSaved?: boolean
     } = {}
   ): Promise<T> => {
     if (isOffline()) return Promise.reject(offlineError())
@@ -448,29 +472,35 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Reload to open cloud projects after changing accounts.')
       )
-    if (project.needsReconciliation && !allowReconciliation)
-      return Promise.reject(
-        new Error('Cloud snapshot needs reconciliation. Retry before editing.')
+    const writeError = (current: OpenCloudProject) => {
+      if (current.needsReconciliation && !allowReconciliation)
+        return new Error(
+          'Cloud snapshot needs reconciliation. Retry before editing.'
+        )
+      if (
+        current.remote.access?.can_edit === false &&
+        (persist || reportSaveFailure)
       )
-    if (
-      project.remote.access?.can_edit === false &&
-      (persist || reportSaveFailure)
-    ) {
-      const error = new Error(
-        'This project is read-only. Create an editable copy in another library.'
-      )
-      return Promise.reject(error)
+        return new Error(
+          'This project is read-only. Create an editable copy in another library.'
+        )
     }
+    const error = writeError(project)
+    if (error) return Promise.reject(error)
     const generation = project.generation
     pendingRequests += 1
     const result = project.queue
       .catch(() => undefined)
       .then(async () => {
         if (isOffline()) return Promise.reject(offlineError())
-        if (opened.get(id)?.generation !== generation)
+        // An earlier save can replace the record while retaining the same queue.
+        const current = opened.get(id)
+        if (current?.generation !== generation)
           return Promise.reject(
             new Error('Cloud snapshot changed; queued operation canceled.')
           )
+        const queuedError = writeError(current)
+        if (queuedError) return Promise.reject(queuedError)
         const previousState = saves.peek().get(id)
         if (reportSaveFailure) state(id, { state: 'saving' })
         let rollback: ProjectArchiveFile[] | undefined
@@ -479,7 +509,11 @@ export function createCloudProjectRuntime(
             // eslint-disable-next-line suggest-no-throw/suggest-no-throw
             throw new Error('Cloud account changed before save.')
           }
-          const snapshot = await collect(pathFor(id))
+          const files = await collect(pathFor(id))
+          // A pending preview already owns its filename when the import picks unique paths.
+          const snapshot = stageUntilSaved
+            ? withThumbnail(files, pendingThumbnails.get(id)?.bytes)
+            : files
           if (rollbackOnFailure) rollback = snapshot
           const before = new Map(
             snapshot.map((file) => [file.relativePath, file.data])
@@ -488,8 +522,15 @@ export function createCloudProjectRuntime(
             state(id, previousState ?? { state: 'saved' })
             return Promise.reject(offlineError())
           }
-          const value = await work(previousState)
-          const after = await collect(pathFor(id))
+          // An import spans many asynchronous reads. Other panes must only
+          // observe the added files after the upload is acknowledged.
+          const backing = stageUntilSaved
+            ? createMemoryFileSystem(paths)
+            : memory
+          if (stageUntilSaved)
+            await hydrateCloudProject(backing, pathFor(id), snapshot)
+          const value = await work(previousState, backing)
+          const after = await collect(pathFor(id), backing)
           const changes: CloudFileChange[] = []
           for (const file of after) {
             const old = before.get(file.relativePath)
@@ -512,29 +553,40 @@ export function createCloudProjectRuntime(
           if (
             persist &&
             (changes.length > 0 ||
-              pendingThumbnails.has(id) ||
-              previousState?.state === 'failed')
+              (!stageUntilSaved &&
+                (pendingThumbnails.has(id) ||
+                  previousState?.state === 'failed')))
           )
-            await commit(id, after, requestConfig, !rollbackOnFailure)
+            await commit(
+              id,
+              after,
+              requestConfig,
+              stageUntilSaved
+                ? 'stage'
+                : rollbackOnFailure
+                  ? 'rollback'
+                  : 'reconcile'
+            )
           rollback = undefined
           if (opened.get(id)?.generation === generation) notify(changes)
           if (saves.peek().get(id)?.state === 'saving')
             state(id, previousState ?? { state: 'saved' })
           return value
         } catch (error) {
-          // Strict creates and renames must remain retryable with their original
-          // source. A rejected upload must not leave their local move applied.
+          // A rejected upload must leave strict mutations safe to retry.
           if (
             rollback &&
-            opened.get(id) === project &&
-            project.generation === generation
+            opened.get(id) === current &&
+            current.generation === generation
           )
             await hydrate(id, rollback)
           // Strict file naming can reject a collision before any upload.
           const nameCollision = rollback && error instanceof FileAlreadyExists
           state(
             id,
-            reportSaveFailure && !nameCollision
+            reportSaveFailure &&
+              !nameCollision &&
+              (!stageUntilSaved || current.needsReconciliation)
               ? { state: 'failed', error }
               : (previousState ?? { state: 'saved' })
           )
@@ -1416,11 +1468,11 @@ export function createCloudProjectRuntime(
     batch: <T>(
       path: string,
       run: (backing: IZooDesignStudioFS) => Promise<T>,
-      options: { rollbackOnFailure?: boolean } = {}
+      options: { rollbackOnFailure?: boolean; stageUntilSaved?: boolean } = {}
     ) => {
       const id = idFor(path)
       recordProjectChange(id)
-      return enqueue(id, () => run(memory), options)
+      return enqueue(id, (_previous, backing) => run(backing), options)
     },
     retry: (id: string) =>
       enqueue(

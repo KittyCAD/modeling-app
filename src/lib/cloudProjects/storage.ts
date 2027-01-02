@@ -1,3 +1,4 @@
+import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directories'
 import { computed } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -58,7 +59,19 @@ export function createCloudProjectStorageProvider(
             )
               onEvent(change.eventType, change.path)
         }),
-      batch: (path, run) => cloud.batch(path, run),
+      validateImport: (paths) => {
+        if (
+          paths.some(
+            (path) =>
+              path === CLOUD_DIRECTORIES_FILE ||
+              path.startsWith(CLOUD_DIRECTORIES_FILE + '/')
+          )
+        )
+          return new Error(
+            `${CLOUD_DIRECTORIES_FILE} is reserved for project folders. Rename it before importing.`
+          )
+      },
+      batch: cloud.batch,
       refresh: (isCurrent) => cloud.checkForUpdates(id, isCurrent),
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),

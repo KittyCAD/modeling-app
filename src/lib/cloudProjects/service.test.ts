@@ -1,3 +1,9 @@
+import {
+  droppedDirectory,
+  droppedFile,
+  dropItem,
+} from '@src/lib/projectExplorer/dropTestFixtures'
+import { importDroppedFiles } from '@src/lib/projectExplorer/importDroppedFiles'
 import { signal } from '@preact/signals-core'
 import { createCloudProjectStorageProvider } from '@src/lib/cloudProjects/storage'
 import {
@@ -34,6 +40,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
   listRemoteProjects: vi.fn(),
@@ -937,4 +944,221 @@ it('does not publish an invalid or retitled snapshot', async () => {
     })
   ).resolves.toBeInstanceOf(Error)
   expect(publishProjectFiles).not.toHaveBeenCalled()
+})
+
+async function setupDrop() {
+  const { storage, storageFor } = setup()
+  const root = await storage.openProject('one')
+  const binding = storageFor(root)
+  if (!binding) throw new Error('Missing project storage')
+  const drop = {
+    root,
+    target: root,
+    fileOperations: storage.operations,
+    storage: binding,
+    canWrite: () => true,
+    onProgress: vi.fn(),
+  }
+  return {
+    storage,
+    drop,
+    main: posix.join(root, 'main.kcl'),
+    read: (path: string) =>
+      readTextFile(storage.operations, posix.join(root, path)),
+    exists: (path: string) => storage.operations.exists(posix.join(root, path)),
+    run: (...entries: FileSystemEntry[]) =>
+      importDroppedFiles({ ...drop, items: entries.map(dropItem) }),
+  }
+}
+
+describe('Project Files drops', () => {
+  const update = vi.mocked(api.updateRemoteProject)
+  const part = () => droppedFile('new.kcl', 'new')
+
+  it('rejects the reserved cloud folder index before counting it as imported', async () => {
+    const { run } = await setupDrop()
+    await expect(
+      run(droppedFile(CLOUD_DIRECTORIES_FILE, 'data'))
+    ).rejects.toThrow('reserved')
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it.for(['metadata', 'contents'])(
+    'keeps reading a 3,395-file drop while earlier %s reads are slow',
+    async (stage) => {
+      const { run } = await setupDrop()
+      const source = '@settings(kclVersion = 3.0)\n'.padEnd(8000)
+      let active = 0
+      let peak = 0
+      function delay(read: () => void) {
+        peak = Math.max(peak, ++active)
+        setTimeout(() => {
+          active--
+          read()
+        }, 1000)
+      }
+      const files = Array.from({ length: 3395 }, (_, i) => {
+        const entry = droppedFile(`part${i}.kcl`, source)
+        if (i % 16 !== 0) return entry
+        const file = new File([source], entry.name)
+        if (stage === 'metadata') {
+          entry.file = (resolve) => delay(() => resolve(file))
+        } else {
+          const read = file.arrayBuffer.bind(file)
+          vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+            await new Promise<void>((resolve) => delay(resolve))
+            return read()
+          })
+          entry.file = (resolve) => resolve(file)
+        }
+        return entry
+      })
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      const start = Date.now()
+      const result = run(droppedDirectory('Parts', files))
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.runAllTimersAsync()
+      await expect(result).resolves.toEqual({
+        imported: files.length,
+        failed: [],
+      })
+      // 213 slow sources can overlap. Waiting on each group of 16 costs 213 seconds.
+      expect(Date.now() - start).toBeLessThanOrEqual(15_000)
+      expect(peak).toBeLessThanOrEqual(16)
+      expect(update).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('numbers collisions without overwriting existing files or a pending preview', async () => {
+    const { storage, drop, run, read } = await setupDrop()
+    await storage.stageThumbnail(drop.root, new TextEncoder().encode('preview'))
+    const result = await run(
+      droppedFile('main.kcl', 'copy'),
+      droppedFile('main.kcl', 'another'),
+      droppedFile('main-2.kcl', 'numbered'),
+      droppedFile('thumbnail.png', 'dropped'),
+      droppedFile('README', 'plain'),
+      droppedDirectory('parts', [droppedFile('a.prt.2', 'first')]),
+      droppedDirectory('parts', [droppedFile('a.prt.2', 'second')])
+    )
+    expect(result).toEqual({ imported: 7, failed: [] })
+    expect(await read('main.kcl')).toBe('original')
+    expect(await read('main-1.kcl')).toBe('copy')
+    expect(await read('main-2.kcl')).toBe('another')
+    expect(await read('main-3.kcl')).toBe('numbered')
+    expect(await read('thumbnail.png')).toBe('preview')
+    expect(await read('thumbnail-1.png')).toBe('dropped')
+    expect(await read('README')).toBe('plain')
+    expect(await read('parts/a-1.prt.2')).toBe('second')
+    expect(update).toHaveBeenCalledOnce()
+  })
+
+  it('merges into the target and reports unreadable and unsafe paths', async () => {
+    const { storage, drop, read, exists } = await setupDrop()
+    const target = posix.join(drop.root, 'existing')
+    const original = posix.join(target, 'parts', 'part.kcl')
+    await storage.batch(drop.root, async (operations) => {
+      await operations.createDirectory(posix.dirname(original))
+      await operations.createFile(original, 'original')
+    })
+    update.mockClear()
+    const broken = new File([], 'part.kcl')
+    vi.spyOn(broken, 'arrayBuffer').mockRejectedValue(new Error('Read failed'))
+    const failed = droppedFile(broken.name, '')
+    failed.file = (resolve) => resolve(broken)
+    const items = [
+      droppedDirectory('parts', [droppedFile('part.kcl', 'copy')]),
+      droppedDirectory('other', [failed]),
+      droppedDirectory('..', [droppedFile('outside.kcl', 'outside')]),
+    ].map(dropItem)
+    await expect(
+      importDroppedFiles({ ...drop, items, target })
+    ).resolves.toEqual({
+      imported: 1,
+      failed: ['..', 'existing/other/part.kcl'],
+    })
+    expect(await read('existing/parts/part.kcl')).toBe('original')
+    expect(await read('existing/parts/part-1.kcl')).toBe('copy')
+    expect(await exists('outside.kcl')).toBe(false)
+    expect(update).toHaveBeenCalledOnce()
+  })
+
+  it('rolls back a rejected drop queued behind a successful editor save', async () => {
+    const { storage, main, run, read, exists } = await setupDrop()
+    const gate = Promise.withResolvers<typeof remote>()
+    update
+      .mockReturnValueOnce(gate.promise)
+      .mockRejectedValueOnce(new Error('Rejected'))
+    const edit = storage.operations.writeFile(main, 'edited')
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce())
+    const result = run(part())
+    await vi.waitFor(() => expect(storage.pending()).toBe(2))
+    gate.resolve({ ...remote, revision: '2' })
+    await edit
+    await expect(result).rejects.toThrow('Rejected')
+    expect(update.mock.calls[1][0].expectedRevision).toBe('2')
+    expect(await read('main.kcl')).toBe('edited')
+    expect(await exists('new.kcl')).toBe(false)
+    expect(storage.saves.peek().get('one')?.state).toBe('saved')
+    await storage.retry('one')
+    expect(update).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves a failed edit through unreadable and rejected drops', async () => {
+    const { storage, main, run, read } = await setupDrop()
+    update
+      .mockRejectedValueOnce(new Error('Edit failed'))
+      .mockRejectedValueOnce(new Error('Import failed'))
+    await expect(
+      storage.operations.writeFile(main, 'edited')
+    ).rejects.toBeDefined()
+    const failed = storage.saves.peek().get('one')
+    expect(failed?.state).toBe('failed')
+    const unreadable = part()
+    unreadable.file = (_, reject) => reject?.(new DOMException('Unreadable'))
+    await expect(run(unreadable)).resolves.toEqual({
+      imported: 0,
+      failed: ['new.kcl'],
+    })
+    expect(update).toHaveBeenCalledOnce()
+    expect(storage.saves.peek().get('one')).toBe(failed)
+    await expect(run(part())).rejects.toThrow('Import failed')
+    expect(storage.saves.peek().get('one')).toBe(failed)
+    await storage.retry('one')
+    expect(await read('main.kcl')).toBe('edited')
+    expect(
+      update.mock.lastCall?.[0].files.map((file) => file.relativePath)
+    ).not.toContain('new.kcl')
+  })
+
+  it.for(['session', 'library'])(
+    'stops if the %s becomes read-only during a read',
+    async (source) => {
+      const { storage, drop, run, exists } = await setupDrop()
+      const entry = part()
+      const file = new File(['new'], entry.name)
+      let writable = true
+      drop.canWrite = () => writable
+      vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+        if (source === 'session') writable = false
+        else {
+          vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValueOnce({
+            ...remote,
+            access: {
+              can_edit: false,
+              can_delete: false,
+              can_manage_organization: false,
+              scope: 'organization',
+            },
+          })
+          await storage.changeProjectLibrary('one', 'shared', '1')
+        }
+        return new ArrayBuffer(0)
+      })
+      entry.file = (resolve) => resolve(file)
+      await expect(run(entry)).rejects.toThrow(/canceled|read-only/)
+      expect(update).not.toHaveBeenCalled()
+      expect(await exists(entry.name)).toBe(false)
+    }
+  )
 })

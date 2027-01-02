@@ -217,8 +217,14 @@ export function createCloudProjectsServices(
     },
     batch: <T>(
       path: string,
-      run: (operations: FileOperationsRegistryService) => Promise<T>
-    ) => fileSystem.batch(path, (memory) => withFileOperations(memory, run)),
+      run: (operations: FileOperationsRegistryService) => Promise<T>,
+      options?: { stageUntilSaved?: boolean }
+    ) =>
+      fileSystem.batch(
+        path,
+        (memory) => withFileOperations(memory, run),
+        options
+      ),
     getProjectStatus: async (id: string) =>
       (await loadPublication()).getCloudPublicationStatus(id, config().token),
     getProjectStatuses: async () =>
