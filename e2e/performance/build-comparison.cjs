@@ -12,8 +12,8 @@ const path = require('node:path')
  * @property {string | null} prHeadCommit
  * @property {string | null} eventBaseCommit
  * @property {string} harnessCommit
- * @property {'base' | 'bootstrap-candidate'} harnessSource
- * @property {'base' | 'candidate'} harnessVariant
+ * @property {'candidate'} harnessSource
+ * @property {'candidate'} harnessVariant
  * @property {'manual-aa' | 'none'} calibration
  * @property {'none' | 'first' | 'warm' | 'stall'} calibrationFault
  */
@@ -38,6 +38,7 @@ const INSTRUMENTATION = [
   'src/registry/extensions/interactionPerformance/index.ts',
   'src/registry/contracts/interactionPerformance.ts',
 ]
+
 const LOCKFILES = ['package-lock.json', 'rust/Cargo.lock']
 const WORKLOAD = 'rust/kcl-lib/tests/named_views_hide_extrude/input.kcl'
 const WASM_MANIFEST = 'rust/kcl-wasm-lib/pkg/interaction-wasm-manifest.json'
@@ -136,11 +137,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
       throw new Error('Event base is not an ancestor of the tested baseline')
     }
   }
-  const harnessSource = hasComparison(root, baseCommit)
-    ? 'base'
-    : 'bootstrap-candidate'
-  const harnessCommit = harnessSource === 'base' ? baseCommit : candidateCommit
-  if (!hasComparison(root, harnessCommit))
+  // Run a single reviewed version of the fixtures, overlay, and scoring code.
+  // A PR that updates the UI and its driver must exercise that driver on both apps.
+  if (!hasComparison(root, candidateCommit))
     throw new Error('Selected harness has no comparison entrypoint')
   return {
     schemaVersion: 1,
@@ -149,9 +148,9 @@ function resolvePlan(root, eventName, event, candidateRef) {
     candidateCommit,
     prHeadCommit,
     eventBaseCommit,
-    harnessCommit,
-    harnessSource,
-    harnessVariant: harnessSource === 'base' ? 'base' : 'candidate',
+    harnessCommit: candidateCommit,
+    harnessSource: 'candidate',
+    harnessVariant: 'candidate',
     calibration: eventName === 'workflow_dispatch' ? 'manual-aa' : 'none',
     calibrationFault,
   }
@@ -171,13 +170,9 @@ function readPlan(file) {
           (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value)
         )
       : plan.prHeadCommit === null && plan.eventBaseCommit === null) ||
-    !['base', 'bootstrap-candidate'].includes(plan.harnessSource) ||
-    plan.harnessVariant !==
-      (plan.harnessSource === 'base' ? 'base' : 'candidate') ||
-    plan.harnessCommit !==
-      (plan.harnessSource === 'base'
-        ? plan.baseCommit
-        : plan.candidateCommit) ||
+    plan.harnessSource !== 'candidate' ||
+    plan.harnessVariant !== 'candidate' ||
+    plan.harnessCommit !== plan.candidateCommit ||
     (plan.event === 'workflow_dispatch' &&
       plan.baseCommit !== plan.candidateCommit) ||
     plan.calibration !==
@@ -418,9 +413,8 @@ function verifyApp(root, harnessRoot, plan, variant) {
 }
 
 function verifyPair(baseRoot, candidateRoot, plan) {
-  const harnessRoot = plan.harnessVariant === 'base' ? baseRoot : candidateRoot
-  const base = verifyApp(baseRoot, harnessRoot, plan, 'base')
-  const candidate = verifyApp(candidateRoot, harnessRoot, plan, 'candidate')
+  const base = verifyApp(baseRoot, candidateRoot, plan, 'base')
+  const candidate = verifyApp(candidateRoot, candidateRoot, plan, 'candidate')
   requireEqual(base.harness, candidate.harness, 'Paired harness identity')
   if (plan.calibration === 'manual-aa') {
     requireEqual(base.build, candidate.build, 'A/A application build identity')
