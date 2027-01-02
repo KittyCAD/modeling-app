@@ -4,11 +4,11 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -18,7 +18,7 @@ import {
 } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -368,8 +368,8 @@ export function addSplit({
   artifactGraph: ArtifactGraph
   targets: Selections
   tools?: Selections
-  merge?: boolean
-  keepTools?: boolean
+  merge?: KclBooleanValue
+  keepTools?: KclBooleanValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -453,12 +453,15 @@ export function addSplit({
 
   if (merge !== undefined) {
     labeledArgs.push(
-      createLabeledArg('merge', createLiteral(merge, wasmInstance))
+      createLabeledArg('merge', literalOrExpression(merge, wasmInstance))
     )
   }
   if ((hasTools || mNodeToEdit) && keepTools !== undefined) {
     labeledArgs.push(
-      createLabeledArg('keepTools', createLiteral(keepTools, wasmInstance))
+      createLabeledArg(
+        'keepTools',
+        literalOrExpression(keepTools, wasmInstance)
+      )
     )
   }
 

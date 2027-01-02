@@ -42,7 +42,11 @@ import type {
   VariableMap,
 } from '@src/lang/wasm'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclBooleanValue,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   DEFAULT_LENGTH_UNIT_CONVERSION_DECIMAL_PLACES,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -327,6 +331,15 @@ function updateCommentIndicesAfterDelete(
         }
       })
   }
+}
+
+export function literalOrExpression(
+  value: KclBooleanValue,
+  wasmInstance: ModuleType
+): Expr {
+  return typeof value === 'boolean'
+    ? createLiteral(value, wasmInstance)
+    : value.valueAst
 }
 
 export function insertVariableAndOffsetPathToNode(
@@ -624,6 +637,17 @@ export function replaceCallInPlace(
     if (isLabeledSelectionArgument(argument)) {
       mergedArguments.splice(index, 0, structuredClone(argument))
     }
+  }
+
+  // Reorder only retained keywords. New arguments keep their generated positions.
+  const byLabel = new Map(mergedArguments.map((arg) => [arg.label?.name, arg]))
+  const retained = existingCall.arguments.flatMap(({ label }) => {
+    const replacement = label && byLabel.get(label.name)
+    return replacement ? [replacement] : []
+  })
+  let next = 0
+  for (const [index, argument] of mergedArguments.entries()) {
+    if (retained.includes(argument)) mergedArguments[index] = retained[next++]
   }
 
   Object.assign(existingCall, replacementCall, {

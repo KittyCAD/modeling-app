@@ -612,22 +612,21 @@ fn unused(value) { return value }
   }
 
   it.each([
-    [true, true],
-    [true, false],
-    [false, true],
+    { override: {}, expected: ', useOriginal = keepOriginal' },
+    { override: { useOriginal: true }, expected: ', useOriginal = true' },
+    { override: { useOriginal: undefined }, expected: '' },
   ])(
-    'keeps circular pattern options (rotateDuplicates = %s, useOriginal = %s) when editing instances',
-    async (rotateDuplicates, useOriginal) => {
+    'preserves untouched circular pattern expressions when editing instances with $override',
+    async ({ override, expected }) => {
       const { instance, rustContext, kclManager } =
         await buildTheWorldAndNoEngineConnection()
       const code = `@settings(kclVersion = 3.0)
-rotateCopies = ${rotateDuplicates}
-keepOriginal = ${useOriginal}
+keepOriginal = false
 profile = sketch(on = XY) {
   circle(center = [5mm, 0mm], start = [6mm, 0mm])
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
-copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = rotateCopies, useOriginal = keepOriginal)`
+copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = !(keepOriginal | false), useOriginal = keepOriginal)`
       const ast = assertParse(code, instance)
       const { operations, artifactGraph } = await enginelessExecutor(
         ast,
@@ -640,7 +639,6 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
       const edit = await enterEditFlow({
         operation,
         code,
-        ast,
         artifactGraph,
         rustContext,
       })
@@ -649,6 +647,13 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
         throw new Error('Expected edit command')
       const defaults = edit.data
         .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
+      expect(defaults).toMatchObject({
+        rotateDuplicates: {
+          valueText: '!(keepOriginal | false)',
+          valueCalculated: 'true',
+        },
+        useOriginal: { valueText: 'keepOriginal', valueCalculated: 'false' },
+      })
       const instances = await stringToKclExpression('5', rustContext)
       if (isErr(instances) || 'errors' in instances)
         throw new Error('Invalid instance count')
@@ -656,13 +661,15 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
         ast,
         model: kclManager,
         wasmInstance: instance,
-        args: { ...defaults, instances },
+        args: { ...defaults, instances, ...override },
       })
       if (isErr(result)) throw result
-      const output = recast(result.modifiedAst, instance)
-      expect(output).toContain('instances = 5')
-      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
-      expect(output).toContain(`useOriginal = ${useOriginal}`)
+      const expectedCode = code
+        .replace('instances = 3', 'instances = 5')
+        .replace(', useOriginal = keepOriginal', expected)
+      expect(recast(result.modifiedAst, instance)).toBe(
+        recast(assertParse(expectedCode, instance), instance)
+      )
     }
   )
 
@@ -710,11 +717,11 @@ appearance(copies[1], color = "#00ffff")`
   })
 
   it.each([
-    ['instances', '5'],
-    ['distance', '6mm'],
+    ['instances', '3', '5'],
+    ['distance', '4mm', '6mm'],
   ] as const)(
     'keeps the linear pattern Use Original parameter when editing %s',
-    async (field, text) => {
+    async (field, original, text) => {
       const { instance, rustContext, kclManager } =
         await buildTheWorldAndNoEngineConnection()
       const code = `@settings(kclVersion = 3.0)
@@ -723,7 +730,7 @@ profile = sketch(on = XY) {
   circle(center = [5mm, 0mm], start = [6mm, 0mm])
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
-copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOriginal = keepOriginal)`
+copies = patternLinear3d(body, useOriginal = keepOriginal, instances = 3, distance = 4mm, axis = Y)`
 
       type Args = ModelingCommandSchema['Pattern Linear 3D']
       async function editPattern(code: string, changes: Partial<Args>) {
@@ -739,7 +746,6 @@ copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOrigi
         const edit = await enterEditFlow({
           operation,
           code,
-          ast,
           artifactGraph,
           rustContext,
         })
@@ -763,15 +769,20 @@ copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOrigi
       if (isErr(value) || 'errors' in value)
         throw new Error('Invalid pattern value')
       const edited = await editPattern(code, { [field]: value })
-      expect(edited).toContain(`${field} = ${text}`)
-      expect(edited).toContain('useOriginal = keepOriginal')
+      const expected = code.replace(
+        `${field} = ${original}`,
+        `${field} = ${text}`
+      )
+      expect(edited).toBe(recast(assertParse(expected, instance), instance))
 
       const updated = edited.replace(
         'keepOriginal = false',
         'keepOriginal = true'
       )
       const overridden = await editPattern(updated, { useOriginal: false })
-      expect(overridden).toContain('useOriginal = false')
+      expect(overridden).toBe(
+        updated.replace('useOriginal = keepOriginal', 'useOriginal = false')
+      )
     }
   )
 
@@ -806,7 +817,6 @@ ${name}(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }
         )
         if (!operation) throw new Error('Missing treatment operation')
         const edit = await enterEditFlow({
-          ast,
           operation,
           code,
           artifactGraph,
@@ -899,7 +909,7 @@ profile = sketch(on = XY) {
 }
 region001 = region(point = [15mm, 10mm], sketch = profile)
 body = extrude(region001, length = 12mm, tagEnd = $topCap)
-fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], radius = 2mm, tangentChain = active)`
+fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], tangentChain = active, radius = 2mm)`
         const ast = assertParse(code, instance)
         const { operations, artifactGraph } = await enginelessExecutor(
           ast,
@@ -912,7 +922,6 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
         const edit = await enterEditFlow({
           operation,
           code,
-          ast,
           artifactGraph,
           rustContext,
         })
@@ -932,8 +941,8 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
         })
         if (isErr(result)) throw result
         const expectedCode = code.replace(
-          'radius = 2mm, tangentChain = active',
-          `radius = 1mm, tangentChain = ${expected}`
+          'tangentChain = active, radius = 2mm',
+          `tangentChain = ${expected}, radius = 1mm`
         )
         expect(recast(result.modifiedAst, instance)).toBe(
           recast(assertParse(expectedCode, instance), instance)
@@ -942,41 +951,46 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     )
 
     it.each(['fillet', 'chamfer'])(
-      'restores evaluated booleans for %s',
+      'restores the tangentChain expression and its evaluated value for %s',
       async (name) => {
         const { rustContext } = await buildTheWorldAndNoEngineConnection()
         const dimension = name === 'fillet' ? 'radius' : 'length'
-        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${name}(body, ${dimension} = 7, tangentChain = chain)`
+        const call = `${name}(body, ${dimension} = 7, tangentChain = !chain)`
+        const code = `@settings(kclVersion = 3.0)\nchain = false\npart = ${call}`
         const operation = stdlib(name)
         if (operation.type !== 'StdLibCall')
           throw new Error('Expected stdlib call')
+        operation.sourceRange = rangeOfText(code, call)
         operation.labeledArgs[dimension] = {
           value: { type: 'Number', value: 7, ty: { type: 'Any' } },
           sourceRange: rangeOfText(code, '7'),
         }
+        const props = { operation, code, artifactGraph: new Map(), rustContext }
         for (const value of [false, true]) {
           operation.labeledArgs.tangentChain = {
             value: { type: 'Bool', value },
-            sourceRange: rangeOfText(code, 'chain'),
+            sourceRange: rangeOfText(code, '!chain'),
           }
-          const result = await enterEditFlow({
-            operation,
-            code,
-            artifactGraph: new Map(),
-            rustContext,
-          })
+          const result = await enterEditFlow(props)
           if (isErr(result)) throw result
           if (result.type !== 'Find and select command')
             throw new Error('Expected edit flow')
-          expect(result.data.argDefaultValues?.tangentChain).toBe(value)
+          expect(result.data.argDefaultValues?.tangentChain).toMatchObject({
+            valueText: '!chain',
+            valueCalculated: String(value),
+          })
         }
+        operation.labeledArgs.tangentChain.sourceRange = defaultSourceRange()
+        expect(await enterEditFlow(props)).toEqual(
+          new Error("Couldn't retrieve tangentChain argument")
+        )
       }
     )
   })
 
   it.each([
-    ['ccw = leftHand', true],
-    ['ccw = 1 < 2', true],
+    ['ccw = leftHand', { valueText: 'leftHand', valueCalculated: 'true' }],
+    ['ccw = 1 < 2', { valueText: '1 < 2', valueCalculated: 'true' }],
     ['ccw = false', false],
     ['', undefined],
   ] as const)('restores the helix direction with "%s"', async (arg, ccw) => {
@@ -1341,12 +1355,14 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
 
     it('retrieves tagged cap profiles in the command defaults', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
-      const code =
-        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = true)'
+      const call =
+        'sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = 1 < 2)'
+      const code = `sweep001 = ${call}`
       const operation = stdlib('sweep')
       if (operation.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
       }
+      operation.sourceRange = rangeOfText(code, call)
       operation.unlabeledArg = {
         value: {
           type: 'TagIdentifier',
@@ -1391,7 +1407,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
             type: 'Bool',
             value: true,
           },
-          sourceRange: rangeOfText(code, 'true'),
+          sourceRange: rangeOfText(code, '1 < 2'),
         },
       }
 
@@ -1413,14 +1429,8 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
         throw new Error(`Expected edit flow event, got ${result.type}`)
       }
 
-      const argDefaultValues = result.data.argDefaultValues as {
-        sketches?: { graphSelections: Array<{ artifact?: Artifact }> }
-        path?: { graphSelections: Array<{ artifact?: Artifact }> }
-        tolerance?: { valueText: string }
-        version?: { valueText: string }
-        translateProfileToPath?: boolean
-        orientProfilePerpendicular?: boolean
-      }
+      const argDefaultValues = result.data
+        .argDefaultValues as ModelingCommandSchema['Sweep']
       expect(result.data.name).toBe('Sweep')
       expect(argDefaultValues.sketches?.graphSelections[0].artifact?.type).toBe(
         'cap'
@@ -1431,7 +1441,10 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
       expect(argDefaultValues.tolerance?.valueText).toBe('0.01mm')
       expect(argDefaultValues.version?.valueText).toBe('2')
       expect(argDefaultValues.translateProfileToPath).toBe(false)
-      expect(argDefaultValues.orientProfilePerpendicular).toBe(true)
+      expect(argDefaultValues.orientProfilePerpendicular).toMatchObject({
+        valueText: '1 < 2',
+        valueCalculated: 'true',
+      })
     })
   })
 
@@ -1470,7 +1483,14 @@ result = ${name}(body, ${arg}, global = inWorld)`
         })
         expect(edit).toMatchObject({
           type: 'Find and select command',
-          data: { argDefaultValues: { global: inWorld } },
+          data: {
+            argDefaultValues: {
+              global: {
+                valueText: 'inWorld',
+                valueCalculated: String(inWorld),
+              },
+            },
+          },
         })
       }
     }

@@ -11,12 +11,13 @@ import {
   createVariableExpressionsArray,
   getSelectionVarsForCall,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { valueOrVariable } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -44,8 +45,8 @@ export function addPatternCircular3D({
   center: KclCommandValue // Point3d [x, y, z]
   wasmInstance: ModuleType
   arcDegrees?: KclCommandValue
-  rotateDuplicates?: boolean
-  useOriginal?: boolean
+  rotateDuplicates?: KclBooleanValue
+  useOriginal?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -123,7 +124,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'rotateDuplicates',
-            createLiteral(rotateDuplicates, wasmInstance)
+            literalOrExpression(rotateDuplicates, wasmInstance)
           ),
         ]
       : []
@@ -132,7 +133,7 @@ export function addPatternCircular3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -204,7 +205,6 @@ export function addPatternLinear3D({
   axis,
   wasmInstance,
   useOriginal,
-  useOriginalOnOpen,
   nodeToEdit,
 }: {
   ast: Node<Program>
@@ -214,8 +214,7 @@ export function addPatternLinear3D({
   distance: KclCommandValue // number(Length)
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
-  useOriginal?: boolean
-  useOriginalOnOpen?: boolean
+  useOriginal?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -268,7 +267,7 @@ export function addPatternLinear3D({
       ? [
           createLabeledArg(
             'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
+            literalOrExpression(useOriginal, wasmInstance)
           ),
         ]
       : []
@@ -304,10 +303,6 @@ export function addPatternLinear3D({
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
-    labeledSelectionArgNames:
-      useOriginalOnOpen !== undefined && useOriginal === useOriginalOnOpen
-        ? ['useOriginal']
-        : [],
     ast: modifiedAst,
     call,
     pathToEdit: mNodeToEdit,

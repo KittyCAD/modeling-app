@@ -16,6 +16,7 @@ import {
   createVariableExpressionsArray,
   insertRegionVariablesAndOffsetPathToNode,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -54,7 +55,7 @@ import {
   modelingStdLibCommandName,
   stdLibCommandArgAvailable,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import {
   KCL_DEFAULT_CONSTANT_PREFIXES,
   KCL_PRELUDE_BODY_TYPE_SOLID,
@@ -97,7 +98,7 @@ export function addExtrude({
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
-  symmetric?: boolean
+  symmetric?: KclBooleanValue
   direction?: Selections
   bidirectionalLength?: KclCommandValue
   tagStart?: string
@@ -107,7 +108,7 @@ export function addExtrude({
   twistAngleStep?: KclCommandValue
   twistCenter?: KclCommandValue
   method?: KclPreludeExtrudeMethod
-  hideSeams?: boolean
+  hideSeams?: KclBooleanValue
   bodyType?: KclPreludeBodyType
   nodeToEdit?: PathToNode
 }):
@@ -268,7 +269,12 @@ export function addExtrude({
   }
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   let directionExpr: LabeledArg[] = []
   if (direction && !mNodeToEdit) {
@@ -323,7 +329,12 @@ export function addExtrude({
     : []
   const hideSeamsExpr =
     hideSeams !== undefined
-      ? [createLabeledArg('hideSeams', createLiteral(hideSeams, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'hideSeams',
+            literalOrExpression(hideSeams, wasmInstance)
+          ),
+        ]
       : []
   const bodyTypeExpr = bodyType
     ? [createLabeledArg('bodyType', createLocalName(bodyType))]
@@ -434,11 +445,11 @@ export function addSweep({
   sketches: Selections
   path: Selections
   wasmInstance: ModuleType
-  sectional?: boolean
+  sectional?: KclBooleanValue
   tolerance?: KclCommandValue
   relativeTo?: SweepRelativeTo
-  translateProfileToPath?: boolean
-  orientProfilePerpendicular?: boolean
+  translateProfileToPath?: KclBooleanValue
+  orientProfilePerpendicular?: KclBooleanValue
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
@@ -544,7 +555,12 @@ export function addSweep({
   // Extra labeled args expressions
   const sectionalExpr =
     sectional !== undefined
-      ? [createLabeledArg('sectional', createLiteral(sectional, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'sectional',
+            literalOrExpression(sectional, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]
@@ -563,7 +579,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'translateProfileToPath',
-            createLiteral(translateProfileToPath, wasmInstance)
+            literalOrExpression(translateProfileToPath, wasmInstance)
           ),
         ]
       : isEditing
@@ -579,7 +595,7 @@ export function addSweep({
       ? [
           createLabeledArg(
             'orientProfilePerpendicular',
-            createLiteral(orientProfilePerpendicular, wasmInstance)
+            literalOrExpression(orientProfilePerpendicular, wasmInstance)
           ),
         ]
       : isEditing
@@ -678,7 +694,7 @@ export function addLoft({
   sketches: Selections
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
-  bezApproximateRational?: boolean
+  bezApproximateRational?: KclBooleanValue
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
   tagStart?: string
@@ -744,7 +760,7 @@ export function addLoft({
       ? [
           createLabeledArg(
             'bezApproximateRational',
-            createLiteral(bezApproximateRational, wasmInstance)
+            literalOrExpression(bezApproximateRational, wasmInstance)
           ),
         ]
       : []
@@ -839,7 +855,7 @@ export function addRevolve({
   axis?: string
   edge?: Selections
   tolerance?: KclCommandValue
-  symmetric?: boolean
+  symmetric?: KclBooleanValue
   bidirectionalAngle?: KclCommandValue
   tagStart?: string
   tagEnd?: string
@@ -916,7 +932,12 @@ export function addRevolve({
   // Extra labeled args expressions
   const symmetricExpr =
     symmetric !== undefined
-      ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
+      ? [
+          createLabeledArg(
+            'symmetric',
+            literalOrExpression(symmetric, wasmInstance)
+          ),
+        ]
       : []
   const toleranceExpr = tolerance
     ? [createLabeledArg('tolerance', valueOrVariable(tolerance))]

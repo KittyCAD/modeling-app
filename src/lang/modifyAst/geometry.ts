@@ -3,11 +3,11 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
   createCallExpressionStdLibKw,
   createLabeledArg,
-  createLiteral,
   createLocalName,
 } from '@src/lang/create'
 import {
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
@@ -37,7 +37,7 @@ import type {
   Program,
 } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -68,7 +68,7 @@ export function addHelix({
   angleStart: KclCommandValue
   radius?: KclCommandValue
   length?: KclCommandValue
-  ccw?: boolean
+  ccw?: KclBooleanValue
   nodeToEdit?: PathToNode
 }):
   | {
@@ -125,7 +125,7 @@ export function addHelix({
   // Optional args
   const ccwExpr =
     ccw !== undefined
-      ? [createLabeledArg('ccw', createLiteral(ccw, wasmInstance))]
+      ? [createLabeledArg('ccw', literalOrExpression(ccw, wasmInstance))]
       : []
   const radiusExpr = radius
     ? [createLabeledArg('radius', valueOrVariable(radius))]

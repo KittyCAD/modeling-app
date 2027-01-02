@@ -46,18 +46,26 @@ import {
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
+import { findKwArg } from '@src/lang/util'
 import {
   type ArtifactGraph,
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
+  parse,
   pathToNodeFromRustNodePath,
+  recast,
+  resultIsOk,
 } from '@src/lang/wasm'
 import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclBooleanValue,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -335,9 +343,59 @@ function retrieveFaceSelectionsForEdit(
   return isErr(result) ? emptySelections() : result.faces
 }
 
-function extractBooleanArgument(operation: StdLibCallOp, name: string) {
-  const value = operation.labeledArgs[name]?.value
-  return value?.type === 'Bool' ? value.value : undefined
+async function extractBooleanArguments<Name extends string>(
+  { operation, code, rustContext }: EnterEditFlowProps,
+  ...names: Name[]
+) {
+  if (operation.type !== 'StdLibCall') return new Error('Wrong operation type')
+  const defaults: Partial<Record<Name, KclBooleanValue>> = {}
+  const expressions: [Name, boolean][] = []
+  for (const name of names) {
+    const value = operation.labeledArgs[name]?.value
+    if (value?.type !== 'Bool') {
+      defaults[name] = undefined
+      continue
+    }
+    const text = extractRequiredStringArgument(code, operation, name)
+    if (typeof text !== 'string') return new Error(text.error)
+    if (text === 'true' || text === 'false') defaults[name] = value.value
+    else expressions.push([name, value.value])
+  }
+  if (!expressions.length) return defaults
+
+  // An argument's range can exclude grouping parentheses. Parse the enclosing
+  // call once and keep the values Rust evaluated in the original scope.
+  const wasm = await rustContext.wasmInstancePromise
+  const source = code.slice(
+    ...operation.sourceRange.map((r) => toUtf16(r, code))
+  )
+  const parsed = parse(source, wasm)
+  const program = !isErr(parsed) && resultIsOk(parsed) ? parsed.program : null
+  const statement = program?.body[0]
+  if (
+    program?.body.length !== 1 ||
+    statement?.type !== 'ExpressionStatement' ||
+    statement.expression.type !== 'CallExpressionKw' ||
+    statement.expression.callee.name.name !== operation.name
+  ) {
+    return new Error(`Couldn't retrieve ${operation.name} call`)
+  }
+
+  for (const [name, value] of expressions) {
+    const valueAst = findKwArg(name, statement.expression)
+    if (!valueAst) return new Error(`Couldn't retrieve ${name} argument`)
+    const text = recast(
+      { ...program, body: [{ ...statement, expression: valueAst }] },
+      wasm
+    )
+    if (isErr(text)) return text
+    defaults[name] = {
+      valueAst,
+      valueText: text.trim(),
+      valueCalculated: value ? 'true' : 'false',
+    }
+  }
+  return defaults
 }
 
 function extractStringArgument(
@@ -455,12 +513,8 @@ const prepareToEditParameter: PrepareToEditCallback = async ({
  * Gather up the argument values for the Extrude command
  * to be used in the command bar edit flow.
  */
-const prepareToEditExtrude: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditExtrude: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, artifactGraph, code } = props
   /** Version of `toUtf16` bound to our code, for mapping source range values. */
   const boundToUtf16 = (n: number) => toUtf16(n, code)
   const baseCommand = {
@@ -516,15 +570,6 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
       isErr(axisEdgeSelection) || !axisEdgeSelection.edge
         ? emptySelections()
         : axisEdgeSelection.edge
-  }
-
-  // symmetric argument from a string to boolean
-  let symmetric: boolean | undefined
-  if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
   }
 
   // bidirectionalLength argument from a string to a KCL expression
@@ -644,15 +689,6 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     }
   }
 
-  // hideSeams argument from a string to boolean
-  let hideSeams: boolean | undefined
-  if ('hideSeams' in operation.labeledArgs && operation.labeledArgs.hideSeams) {
-    hideSeams =
-      code.slice(
-        ...operation.labeledArgs.hideSeams.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
   if ('bodyType' in operation.labeledArgs && operation.labeledArgs.bodyType) {
@@ -660,6 +696,13 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     if (err(res)) return { reason: res.message }
     bodyType = res
   }
+
+  const switches = await extractBooleanArguments(
+    props,
+    'symmetric',
+    'hideSeams'
+  )
+  if (isErr(switches)) return { reason: switches.message }
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -669,7 +712,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     length,
     to,
     direction,
-    symmetric,
+    ...switches,
     bidirectionalLength,
     tagStart,
     tagEnd,
@@ -678,7 +721,6 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     twistAngleStep,
     twistCenter,
     method,
-    hideSeams,
     bodyType,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -692,12 +734,8 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
  * Gather up the argument values for the Loft command
  * to be used in the command bar edit flow.
  */
-const prepareToEditLoft: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditLoft: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Loft',
     groupId: 'modeling',
@@ -726,20 +764,6 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     }
 
     vDegree = result
-  }
-
-  // bezApproximateRational argument from a string to boolean
-  let bezApproximateRational: boolean | undefined
-  if (
-    'bezApproximateRational' in operation.labeledArgs &&
-    operation.labeledArgs.bezApproximateRational
-  ) {
-    bezApproximateRational =
-      code.slice(
-        ...operation.labeledArgs.bezApproximateRational.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
   }
 
   // baseCurveIndex argument from a string to a KCL expression
@@ -793,13 +817,19 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     bodyType = res
   }
 
+  const switches = await extractBooleanArguments(
+    props,
+    'bezApproximateRational'
+  )
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Loft'] = {
     sketches,
     vDegree,
-    bezApproximateRational,
+    ...switches,
     baseCurveIndex,
     tolerance,
     tagStart,
@@ -820,12 +850,8 @@ const tagExpressionError =
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
  */
-const prepareToEditFillet: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditFillet: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Fillet',
     groupId: 'modeling',
@@ -888,13 +914,14 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   )
   const version = 'error' in versionResult ? undefined : versionResult
 
+  const switches = await extractBooleanArguments(props, 'tangentChain')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
-  const tangentChain = extractBooleanArgument(operation, 'tangentChain')
   const argDefaultValues: ModelingCommandSchema['Fillet'] = {
-    tangentChain,
-    tangentChainOnOpen: tangentChain,
+    ...switches,
     selection,
     radius,
     tolerance,
@@ -912,12 +939,8 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
  * Gather up the argument values for the Chamfer command
  * to be used in the command bar edit flow.
  */
-const prepareToEditChamfer: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditChamfer: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Chamfer',
     groupId: 'modeling',
@@ -971,11 +994,14 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
     return { reason: tagExpressionError }
   }
 
+  const switches = await extractBooleanArguments(props, 'tangentChain')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Chamfer'] = {
-    tangentChain: extractBooleanArgument(operation, 'tangentChain'),
+    ...switches,
     selection,
     length,
     secondLength,
@@ -1425,12 +1451,8 @@ const prepareToEditOffsetPlane: PrepareToEditCallback = async ({
  * Gather up the argument values for the sweep command
  * to be used in the command bar edit flow.
  */
-const prepareToEditSweep: PrepareToEditCallback = async ({
-  operation,
-  code,
-  artifactGraph,
-  rustContext,
-}) => {
+const prepareToEditSweep: PrepareToEditCallback = async (props) => {
+  const { operation, code, artifactGraph, rustContext } = props
   const baseCommand = {
     name: 'Sweep',
     groupId: 'modeling',
@@ -1451,15 +1473,6 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
       )
     : emptySelections()
 
-  // optional arguments
-  let sectional: boolean | undefined
-  if ('sectional' in operation.labeledArgs && operation.labeledArgs.sectional) {
-    sectional =
-      code.slice(
-        ...operation.labeledArgs.sectional.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
   const toleranceResult = await extractOptionalKclArgument(
     code,
     operation,
@@ -1470,32 +1483,6 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     return { reason: toleranceResult.error }
   }
   const tolerance = toleranceResult
-
-  let translateProfileToPath: boolean | undefined
-  if (
-    'translateProfileToPath' in operation.labeledArgs &&
-    operation.labeledArgs.translateProfileToPath
-  ) {
-    translateProfileToPath =
-      code.slice(
-        ...operation.labeledArgs.translateProfileToPath.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
-
-  let orientProfilePerpendicular: boolean | undefined
-  if (
-    'orientProfilePerpendicular' in operation.labeledArgs &&
-    operation.labeledArgs.orientProfilePerpendicular
-  ) {
-    orientProfilePerpendicular =
-      code.slice(
-        ...operation.labeledArgs.orientProfilePerpendicular.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
 
   let relativeTo: SweepRelativeTo | undefined
   if (
@@ -1549,17 +1536,23 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     version = result
   }
 
+  const switches = await extractBooleanArguments(
+    props,
+    'sectional',
+    'translateProfileToPath',
+    'orientProfilePerpendicular'
+  )
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
   const argDefaultValues: ModelingCommandSchema['Sweep'] = {
     sketches,
     path,
-    sectional,
+    ...switches,
     tolerance,
     relativeTo,
-    translateProfileToPath,
-    orientProfilePerpendicular,
     tagStart,
     tagEnd,
     bodyType,
@@ -1572,12 +1565,8 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   }
 }
 
-const prepareToEditHelix: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditHelix: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Helix',
     groupId: 'modeling',
@@ -1698,7 +1687,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     length = r
   }
 
-  const ccw = extractBooleanArgument(operation, 'ccw')
+  const switches = await extractBooleanArguments(props, 'ccw')
+  if (isErr(switches)) return { reason: switches.message }
 
   // Direction alone loses an offset or a named reference.
   if (
@@ -1718,7 +1708,7 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
     angleStart,
     radius,
     length,
-    ccw,
+    ...switches,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
 
@@ -1732,13 +1722,8 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
  * Gather up the argument values for the Revolve command
  * to be used in the command bar edit flow.
  */
-const prepareToEditRevolve: PrepareToEditCallback = async ({
-  operation,
-  artifact,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditRevolve: PrepareToEditCallback = async (props) => {
+  const { operation, artifact, rustContext, artifactGraph, code } = props
   const baseCommand = {
     name: 'Revolve',
     groupId: 'modeling',
@@ -1820,15 +1805,6 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  // symmetric argument from a string to boolean
-  let symmetric: boolean | undefined
-  if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
-
   // bidirectionalLength argument from a string to a KCL expression
   let bidirectionalAngle: KclCommandValue | undefined
   if (
@@ -1872,6 +1848,9 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     bodyType = res
   }
 
+  const switches = await extractBooleanArguments(props, 'symmetric')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -1882,7 +1861,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
     edge,
     angle,
     tolerance,
-    symmetric,
+    ...switches,
     bidirectionalAngle,
     tagStart,
     tagEnd,
@@ -1899,12 +1878,8 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
  * Gather up the argument values for the Pattern Circular 3D command
  * to be used in the command bar edit flow.
  */
-const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditPatternCircular3d: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, artifactGraph, code } = props
   const baseCommand = {
     name: 'Pattern Circular 3D',
     groupId: 'modeling',
@@ -1975,8 +1950,12 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     arcDegrees = result
   }
 
-  const rotateDuplicates = extractBooleanArgument(operation, 'rotateDuplicates')
-  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
+  const switches = await extractBooleanArguments(
+    props,
+    'rotateDuplicates',
+    'useOriginal'
+  )
+  if (isErr(switches)) return { reason: switches.message }
 
   // 6. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -1987,8 +1966,7 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
     axis: axisString,
     center,
     arcDegrees,
-    rotateDuplicates,
-    useOriginal,
+    ...switches,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -2001,12 +1979,8 @@ const prepareToEditPatternCircular3d: PrepareToEditCallback = async ({
  * Gather up the argument values for the Pattern Linear 3D command
  * to be used in the command bar edit flow.
  */
-const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}) => {
+const prepareToEditPatternLinear3d: PrepareToEditCallback = async (props) => {
+  const { operation, rustContext, code, artifactGraph } = props
   if (operation.type !== 'StdLibCall') {
     return { reason: 'Wrong operation type' }
   }
@@ -2028,14 +2002,15 @@ const prepareToEditPatternLinear3d: PrepareToEditCallback = async ({
     return { reason: "Couldn't retrieve distance argument" }
   }
 
-  const useOriginal = extractBooleanArgument(operation, 'useOriginal')
+  const switches = await extractBooleanArguments(props, 'useOriginal')
+  if (isErr(switches)) return { reason: switches.message }
+
   const argDefaultValues: ModelingCommandSchema['Pattern Linear 3D'] = {
     solids: retrieveUnlabeledSelectionsForEdit(operation, artifactGraph),
     instances,
     distance,
     axis,
-    useOriginal,
-    useOriginalOnOpen: useOriginal,
+    ...switches,
     nodeToEdit,
   }
   return {
@@ -3098,11 +3073,8 @@ const prepareToEditGdtNote: PrepareToEditCallback = async ({
   }
 }
 
-const prepareToEditSplit: PrepareToEditCallback = async ({
-  operation,
-  artifactGraph,
-  code,
-}) => {
+const prepareToEditSplit: PrepareToEditCallback = async (props) => {
+  const { operation, artifactGraph } = props
   const baseCommand = {
     name: 'Boolean Split',
     groupId: 'modeling',
@@ -3121,35 +3093,13 @@ const prepareToEditSplit: PrepareToEditCallback = async ({
     )
   }
 
-  let merge: boolean | undefined
-  const mergeArg = operation.labeledArgs?.merge
-  if (mergeArg) {
-    const mergeValue = code.slice(
-      ...mergeArg.sourceRange.map((r) => toUtf16(r, code))
-    )
-    if (mergeValue !== 'true' && mergeValue !== 'false') {
-      return { reason: "Couldn't retrieve merge argument" }
-    }
-    merge = mergeValue === 'true'
-  }
-
-  let keepTools: boolean | undefined
-  const keepToolsArg = operation.labeledArgs?.keepTools
-  if (keepToolsArg) {
-    const keepToolsValue = code.slice(
-      ...keepToolsArg.sourceRange.map((r) => toUtf16(r, code))
-    )
-    if (keepToolsValue !== 'true' && keepToolsValue !== 'false') {
-      return { reason: "Couldn't retrieve keepTools argument" }
-    }
-    keepTools = keepToolsValue === 'true'
-  }
+  const switches = await extractBooleanArguments(props, 'merge', 'keepTools')
+  if (isErr(switches)) return { reason: switches.message }
 
   const argDefaultValues: ModelingCommandSchema['Boolean Split'] = {
     targets,
     tools,
-    merge,
-    keepTools,
+    ...switches,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -3863,12 +3813,8 @@ export async function enterEditFlow({
   )
 }
 
-async function prepareToEditTranslate({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditTranslate(props: EnterEditFlowProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Translate',
     groupId: 'modeling',
@@ -3891,7 +3837,6 @@ async function prepareToEditTranslate({
   let x: KclCommandValue | undefined = undefined
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
-  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.x.sourceRange.map(boundToUtf16)),
@@ -3937,6 +3882,9 @@ async function prepareToEditTranslate({
   }
   const xyz = xyzResult
 
+  const switches = await extractBooleanArguments(props, 'global')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -3945,7 +3893,7 @@ async function prepareToEditTranslate({
     x,
     y,
     z,
-    global,
+    ...switches,
     xyz,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
@@ -3955,12 +3903,8 @@ async function prepareToEditTranslate({
   }
 }
 
-async function prepareToEditScale({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditScale(props: EnterEditFlowProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Scale',
     groupId: 'modeling',
@@ -3981,7 +3925,6 @@ async function prepareToEditScale({
   let y: KclCommandValue | undefined = undefined
   let z: KclCommandValue | undefined = undefined
   let factor: KclCommandValue | undefined = undefined
-  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.x) {
     const res = await extractKclArgument(code, operation, 'x', rustContext)
     if ('error' in res) return { reason: res.error }
@@ -4003,6 +3946,9 @@ async function prepareToEditScale({
     factor = res
   }
 
+  const switches = await extractBooleanArguments(props, 'global')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -4012,7 +3958,7 @@ async function prepareToEditScale({
     y,
     z,
     factor,
-    global,
+    ...switches,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {
@@ -4021,12 +3967,8 @@ async function prepareToEditScale({
   }
 }
 
-async function prepareToEditRotate({
-  operation,
-  rustContext,
-  code,
-  artifactGraph,
-}: EnterEditFlowProps) {
+async function prepareToEditRotate(props: EnterEditFlowProps) {
+  const { operation, rustContext, code, artifactGraph } = props
   const baseCommand = {
     name: 'Rotate',
     groupId: 'modeling',
@@ -4049,7 +3991,6 @@ async function prepareToEditRotate({
   let roll: KclCommandValue | undefined = undefined
   let pitch: KclCommandValue | undefined = undefined
   let yaw: KclCommandValue | undefined = undefined
-  const global = extractBooleanArgument(operation, 'global')
   if (operation.labeledArgs.roll) {
     const result = await stringToKclExpression(
       code.slice(...operation.labeledArgs.roll.sourceRange.map(boundToUtf16)),
@@ -4096,6 +4037,9 @@ async function prepareToEditRotate({
   }
   const angle = angleResult
 
+  const switches = await extractBooleanArguments(props, 'global')
+  if (isErr(switches)) return { reason: switches.message }
+
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
   // to edit the node that corresponds to the StdLibCall.
@@ -4106,7 +4050,7 @@ async function prepareToEditRotate({
     yaw,
     axis,
     angle,
-    global,
+    ...switches,
     nodeToEdit: pathToNodeFromRustNodePath(operation.nodePath),
   }
   return {

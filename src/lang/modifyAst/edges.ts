@@ -17,6 +17,7 @@ import {
   createVariableExpressionsArray,
   deleteTopLevelStatement,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { deleteNodeInExtrudePipe } from '@src/lang/modifyAst/deleteNodeInExtrudePipe'
@@ -71,7 +72,7 @@ import type {
 } from '@src/lang/wasm'
 import { recast } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import {
   getBodySelectionFromPrimitiveParentEntityId,
@@ -108,7 +109,6 @@ export function addFillet({
   tag,
   version,
   tangentChain,
-  tangentChainOnOpen,
   nodeToEdit,
   wasmInstance,
 }: {
@@ -119,8 +119,7 @@ export function addFillet({
   tolerance?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
-  tangentChainOnOpen?: boolean
+  tangentChain?: KclBooleanValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -140,7 +139,7 @@ export function addFillet({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),
@@ -153,8 +152,6 @@ export function addFillet({
 
   if (mNodeToEdit) {
     insertKclVariables(variableValues, modifiedAst, mNodeToEdit)
-    const preservedArgs = ['tags', 'edges', 'edgeRefs']
-    if (tangentChain === tangentChainOnOpen) preservedArgs.push('tangentChain')
     const pathToNode = setCallInAst({
       ast: modifiedAst,
       call: createCallExpressionStdLibKw(
@@ -163,7 +160,7 @@ export function addFillet({
         nonSelectionArgs
       ),
       pathToEdit: mNodeToEdit,
-      labeledSelectionArgNames: preservedArgs,
+      labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
       wasmInstance,
     })
     if (err(pathToNode)) return pathToNode
@@ -281,7 +278,7 @@ export function addChamfer({
   angle?: KclCommandValue
   tag?: string
   version?: KclCommandValue
-  tangentChain?: boolean
+  tangentChain?: KclBooleanValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
@@ -301,7 +298,7 @@ export function addChamfer({
       ? [
           createLabeledArg(
             'tangentChain',
-            createLiteral(tangentChain, wasmInstance)
+            literalOrExpression(tangentChain, wasmInstance)
           ),
         ]
       : []),

@@ -16,7 +16,7 @@ import type {
   STD_LIB_COMMANDS,
   StdLibCommandName,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLibCommands'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import type {
   KclPreludeBodyType,
   KclPreludeExtrudeMethod,
@@ -73,7 +73,7 @@ type PointAndClickStdLibCommandArg<
 // Maps KCL types to TS types, with a fallback to Selections
 type StdLibCommandArgValue<Arg extends { readonly ty: string | null }> =
   Arg['ty'] extends 'bool'
-    ? boolean
+    ? KclBooleanValue
     : Arg['ty'] extends 'string' | 'TagDecl'
       ? string
       : Arg['ty'] extends
@@ -188,7 +188,6 @@ export type FilletCommandArgs = Override<
   {
     selection: Selections
     radius: KclCommandValue
-    tangentChainOnOpen?: boolean
     tag?: string
   }
 >
@@ -263,7 +262,7 @@ export type PatternCircular3DCommandArgs = Override<
 
 export type PatternLinear3DCommandArgs = Override<
   PointAndClickCommandArgs<'Pattern Linear 3D'>,
-  { axis: string; useOriginalOnOpen?: boolean }
+  { axis: string }
 >
 
 export type GdtFlatnessCommandArgs = Override<

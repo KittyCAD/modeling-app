@@ -88,27 +88,11 @@ function ArgumentInput({
         <NoExecutingEditorWarning />
       )
     case 'options':
-      return (
-        <CommandArgOptionInput
-          arg={arg}
-          argName={arg.displayName || arg.name}
-          stepBack={stepBack}
-          onSubmit={onSubmit}
-          placeholder="Select an option"
-        />
-      )
     case 'boolean':
       return (
         <CommandArgOptionInput
-          arg={{
-            ...arg,
-            inputType: 'options',
-            options: [
-              { name: 'On', value: true },
-              { name: 'Off', value: false },
-            ],
-          }}
-          argName={arg.displayName || arg.name}
+          arg={arg}
+          argName={arg.name}
           stepBack={stepBack}
           onSubmit={onSubmit}
           placeholder="Select an option"

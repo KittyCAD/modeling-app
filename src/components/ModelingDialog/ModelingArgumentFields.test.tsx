@@ -34,15 +34,19 @@ const picked: Selections = {
   ],
 }
 
-function setup(submittedValues: Record<string, unknown> = {}) {
+function setup(
+  submittedValues: Record<string, unknown> = {},
+  dialogFields = fields
+) {
   const update = vi.fn(),
     select = vi.fn(),
     focus = vi.fn()
   const props: ComponentProps<typeof ModelingArgumentFields> = {
-    fields,
+    fields: dialogFields,
     context: {
       selectedCommand: undefined,
-      argumentsToSubmit: { profiles: picked, length: 5 },
+      argDefaultValues: submittedValues,
+      argumentsToSubmit: { profiles: picked, length: 5, ...submittedValues },
     },
     submittedValues,
     settings: createTestSettings(),
@@ -65,8 +69,8 @@ function setup(submittedValues: Record<string, unknown> = {}) {
       />
     ),
   }
-  render(<ModelingArgumentFields {...props} />)
-  return { update, select, focus }
+  const view = render(<ModelingArgumentFields {...props} />)
+  return { update, select, focus, props, ...view }
 }
 
 it('focuses the first selection field and restores it after removing one of several picks', () => {
@@ -99,4 +103,33 @@ it('retains the legacy restriction on editing a command selection', () => {
     screen.queryByRole('button', { name: /Remove/ })
   ).not.toBeInTheDocument()
   expect(update).not.toHaveBeenCalled()
+})
+
+it('restores a boolean expression when switching back to its evaluated value', () => {
+  const flag = {
+    valueText: 'enabled',
+    valueCalculated: 'false',
+    valueAst: { type: 'Name' },
+  }
+  const { props, rerender } = setup({ global: flag }, [
+    {
+      name: 'global',
+      required: false,
+      arg: { inputType: 'boolean', required: false },
+    },
+  ])
+  const input = screen.getByRole('combobox')
+  expect(input).toHaveDisplayValue('Off')
+  fireEvent.change(input, { target: { value: '0' } })
+  expect(props.save).toHaveBeenLastCalledWith('global', true)
+  rerender(
+    <ModelingArgumentFields
+      {...props}
+      context={{ ...props.context, argumentsToSubmit: { global: true } }}
+    />
+  )
+  fireEvent.change(input, { target: { value: '1' } })
+  expect(props.save).toHaveBeenLastCalledWith('global', flag)
+  fireEvent.change(input, { target: { value: '' } })
+  expect(props.save).toHaveBeenLastCalledWith('global', undefined)
 })

@@ -12,6 +12,7 @@ import {
   createVariableExpressionsArray,
   getSelectionVarsForCall,
   insertVariableAndOffsetPathToNode,
+  literalOrExpression,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { getPlaneExprFromSelection } from '@src/lang/modifyAst/faces'
@@ -29,7 +30,7 @@ import type {
   VariableMap,
 } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -54,7 +55,7 @@ export function addTranslate({
   x?: KclCommandValue
   y?: KclCommandValue
   z?: KclCommandValue
-  global?: boolean
+  global?: KclBooleanValue
   xyz?: KclCommandValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
@@ -80,7 +81,7 @@ export function addTranslate({
   const zExpr = z ? [createLabeledArg('z', valueOrVariable(z))] : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
   const xyzExpr = xyz ? [createLabeledArg('xyz', valueOrVariable(xyz))] : []
 
@@ -147,7 +148,7 @@ export function addRotate({
   yaw?: KclCommandValue
   axis?: string
   angle?: KclCommandValue
-  global?: boolean
+  global?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -178,7 +179,7 @@ export function addRotate({
     : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
 
   const objectsExpr = createVariableExpressionsArray(vars.exprs)
@@ -249,7 +250,7 @@ export function addScale({
   y?: KclCommandValue
   z?: KclCommandValue
   factor?: KclCommandValue
-  global?: boolean
+  global?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -277,7 +278,7 @@ export function addScale({
     : []
   const globalExpr =
     global !== undefined
-      ? [createLabeledArg('global', createLiteral(global, wasmInstance))]
+      ? [createLabeledArg('global', literalOrExpression(global, wasmInstance))]
       : []
 
   const objectsExpr = createVariableExpressionsArray(vars.exprs)
