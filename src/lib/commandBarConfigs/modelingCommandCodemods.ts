@@ -1,4 +1,5 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { CallEdit } from '@src/lang/modifyAst'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
@@ -77,7 +78,7 @@ import {
   type ModelingStdLibCommandName,
   modelingStdLibCommandUsesExperimentalFeatures,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
+import type { StdLibModelingCommandSchema as CommandArgsByName } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
 import {
   withDefaultGdtFrameDefaults,
   getDistanceFrameDefaults,
@@ -85,12 +86,6 @@ import {
 } from '@src/lib/gdtFramePosition'
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-
-type CommandArgsByName = {
-  [CommandName in keyof StdLibModelingCommandSchema]: StdLibModelingCommandSchema[CommandName] & {
-    nodeToEdit?: PathToNode
-  }
-}
 
 type CommandName = keyof CommandArgsByName & ModelingStdLibCommandName
 
@@ -129,7 +124,7 @@ type AddFunctionInput<Add extends (...args: never[]) => unknown> =
 // ```
 // Below we inspect the parameters explicitly:
 // - `NoInfer` prevents this comparison from contributing to inference of `Add`.
-// - `nodeToEdit` is excluded as it's specific command-bar plumbing for edits
+// - CallEdit contains edit metadata shared across commands.
 // For an incomplete addExtrude input type, missing `draftAngle`,
 // it would produce `'draftAngle'`.
 type MissingCommandArgs<
@@ -137,7 +132,7 @@ type MissingCommandArgs<
   Add extends (...args: never[]) => unknown,
 > = Exclude<
   keyof CommandArgsByName[Name],
-  keyof AddFunctionInput<NoInfer<Add>> | 'nodeToEdit'
+  keyof AddFunctionInput<NoInfer<Add>> | keyof CallEdit
 >
 
 // Then we require a `never` property for each missing argument.

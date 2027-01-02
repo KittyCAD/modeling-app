@@ -13,6 +13,7 @@ import {
   getSelectionVarsForCall,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import { getPlaneExprFromSelection } from '@src/lang/modifyAst/faces'
 import { getAxisExpression } from '@src/lang/modifyAst/geometry'
@@ -46,7 +47,8 @@ export function addTranslate({
   global,
   xyz,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects: Selections
@@ -56,7 +58,6 @@ export function addTranslate({
   z?: KclCommandValue
   global?: boolean
   xyz?: KclCommandValue
-  nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   const modifiedAst = structuredClone(ast)
@@ -110,6 +111,7 @@ export function addTranslate({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for translate
@@ -137,7 +139,8 @@ export function addRotate({
   angle,
   global,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects: Selections
@@ -148,7 +151,6 @@ export function addRotate({
   axis?: string
   angle?: KclCommandValue
   global?: boolean
-  nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   const modifiedAst = structuredClone(ast)
@@ -214,6 +216,7 @@ export function addRotate({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for transforms
@@ -240,7 +243,8 @@ export function addScale({
   factor,
   global,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   objects: Selections
@@ -250,7 +254,6 @@ export function addScale({
   z?: KclCommandValue
   factor?: KclCommandValue
   global?: boolean
-  nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   const modifiedAst = structuredClone(ast)
@@ -306,6 +309,7 @@ export function addScale({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: undefined, // No variable declaration for translate

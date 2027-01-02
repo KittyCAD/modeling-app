@@ -18,6 +18,7 @@ import {
   deleteTopLevelStatement,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import { deleteNodeInExtrudePipe } from '@src/lang/modifyAst/deleteNodeInExtrudePipe'
 import {
@@ -108,10 +109,10 @@ export function addFillet({
   tag,
   version,
   tangentChain,
-  tangentChainOnOpen,
   nodeToEdit,
+  originalBooleans,
   wasmInstance,
-}: {
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   selection: Selections
@@ -120,8 +121,6 @@ export function addFillet({
   tag?: string
   version?: KclCommandValue
   tangentChain?: boolean
-  tangentChainOnOpen?: boolean
-  nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
   | {
@@ -153,8 +152,6 @@ export function addFillet({
 
   if (mNodeToEdit) {
     insertKclVariables(variableValues, modifiedAst, mNodeToEdit)
-    const preservedArgs = ['tags', 'edges', 'edgeRefs']
-    if (tangentChain === tangentChainOnOpen) preservedArgs.push('tangentChain')
     const pathToNode = setCallInAst({
       ast: modifiedAst,
       call: createCallExpressionStdLibKw(
@@ -162,8 +159,9 @@ export function addFillet({
         null,
         nonSelectionArgs
       ),
+      originalBooleans,
       pathToEdit: mNodeToEdit,
-      labeledSelectionArgNames: preservedArgs,
+      labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
       wasmInstance,
     })
     if (err(pathToNode)) return pathToNode
@@ -271,8 +269,9 @@ export function addChamfer({
   version,
   tangentChain,
   nodeToEdit,
+  originalBooleans,
   wasmInstance,
-}: {
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   selection: Selections
@@ -282,7 +281,6 @@ export function addChamfer({
   tag?: string
   version?: KclCommandValue
   tangentChain?: boolean
-  nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }):
   | {
@@ -322,6 +320,7 @@ export function addChamfer({
         null,
         nonSelectionArgs
       ),
+      originalBooleans,
       pathToEdit: mNodeToEdit,
       labeledSelectionArgNames: ['tags', 'edges', 'edgeRefs'],
       wasmInstance,

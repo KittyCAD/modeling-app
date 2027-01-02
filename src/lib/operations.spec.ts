@@ -612,22 +612,21 @@ fn unused(value) { return value }
   }
 
   it.each([
-    [true, true],
-    [true, false],
-    [false, true],
+    { override: {}, expected: ', useOriginal = keepOriginal' },
+    { override: { useOriginal: true }, expected: ', useOriginal = true' },
+    { override: { useOriginal: undefined }, expected: '' },
   ])(
-    'keeps circular pattern options (rotateDuplicates = %s, useOriginal = %s) when editing instances',
-    async (rotateDuplicates, useOriginal) => {
+    'preserves untouched circular pattern expressions when editing instances with $override',
+    async ({ override, expected }) => {
       const { instance, rustContext, kclManager } =
         await buildTheWorldAndNoEngineConnection()
       const code = `@settings(kclVersion = 3.0)
-rotateCopies = ${rotateDuplicates}
-keepOriginal = ${useOriginal}
+keepOriginal = false
 profile = sketch(on = XY) {
   circle(center = [5mm, 0mm], start = [6mm, 0mm])
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
-copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = rotateCopies, useOriginal = keepOriginal)`
+copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0mm], rotateDuplicates = !keepOriginal, useOriginal = keepOriginal)`
       const ast = assertParse(code, instance)
       const { operations, artifactGraph } = await enginelessExecutor(
         ast,
@@ -649,6 +648,10 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
         throw new Error('Expected edit command')
       const defaults = edit.data
         .argDefaultValues as ModelingCommandSchema['Pattern Circular 3D']
+      expect(defaults).toMatchObject({
+        rotateDuplicates: true,
+        useOriginal: false,
+      })
       const instances = await stringToKclExpression('5', rustContext)
       if (isErr(instances) || 'errors' in instances)
         throw new Error('Invalid instance count')
@@ -656,13 +659,15 @@ copies = patternCircular3d(body, instances = 3, axis = Z, center = [0mm, 0mm, 0m
         ast,
         model: kclManager,
         wasmInstance: instance,
-        args: { ...defaults, instances },
+        args: { ...defaults, instances, ...override },
       })
       if (isErr(result)) throw result
-      const output = recast(result.modifiedAst, instance)
-      expect(output).toContain('instances = 5')
-      expect(output).toContain(`rotateDuplicates = ${rotateDuplicates}`)
-      expect(output).toContain(`useOriginal = ${useOriginal}`)
+      const expectedCode = code
+        .replace('instances = 3', 'instances = 5')
+        .replace(', useOriginal = keepOriginal', expected)
+      expect(recast(result.modifiedAst, instance)).toBe(
+        recast(assertParse(expectedCode, instance), instance)
+      )
     }
   )
 
@@ -1346,7 +1351,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
     it('retrieves tagged cap profiles in the command defaults', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =
-        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = true)'
+        'sweep001 = sweep(capEnd001, path = profile002, tolerance = 0.01mm, version = 2, translateProfileToPath = false, orientProfilePerpendicular = 1 < 2)'
       const operation = stdlib('sweep')
       if (operation.type !== 'StdLibCall') {
         throw new Error('Expected operation to be a StdLibCall')
@@ -1395,7 +1400,7 @@ coil = helix(axis = ${original}, radius = 5mm, length = 25mm, revolutions = 5, a
             type: 'Bool',
             value: true,
           },
-          sourceRange: rangeOfText(code, 'true'),
+          sourceRange: rangeOfText(code, '1 < 2'),
         },
       }
 

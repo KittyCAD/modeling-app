@@ -10,6 +10,7 @@ import {
   createVariableExpressionsArray,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import {
   getVariableExprsFromSelection,
@@ -362,15 +363,15 @@ export function addSplit({
   merge,
   keepTools,
   nodeToEdit,
+  originalBooleans,
   wasmInstance,
-}: {
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   targets: Selections
   tools?: Selections
   merge?: boolean
   keepTools?: boolean
-  nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // 1. Clone the ast and nodeToEdit so we can freely edit them
@@ -475,6 +476,7 @@ export function addSplit({
     ast: modifiedAst,
     call,
     pathIfNewPipe,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SPLIT,
     labeledSelectionArgNames: ['tools'],

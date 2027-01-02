@@ -605,23 +605,25 @@ export function pathsReferToSamePipe(
   )
 }
 
+export type CallEdit = {
+  nodeToEdit?: PathToNode
+  originalBooleans?: Readonly<Record<string, boolean | undefined>>
+}
+
 export function replaceCallInPlace(
   existingCall: CallExpressionKw,
   replacementCall: CallExpressionKw,
-  labeledSelectionArgNames: readonly string[] = [],
+  preservedArgNames: readonly string[] = [],
   preserveUnlabeledArgument = true
 ) {
-  // Until selection edits can roll back, reconstructed selections are
-  // display-only. Drop them, then restore the originals at their old positions.
-  const isLabeledSelectionArgument = (argument: LabeledArg) =>
-    argument.label !== null &&
-    labeledSelectionArgNames.includes(argument.label.name)
+  const isPreserved = (argument: LabeledArg) =>
+    argument.label !== null && preservedArgNames.includes(argument.label.name)
   const mergedArguments = replacementCall.arguments.filter(
-    (argument) => !isLabeledSelectionArgument(argument)
+    (argument) => !isPreserved(argument)
   )
 
   for (const [index, argument] of existingCall.arguments.entries()) {
-    if (isLabeledSelectionArgument(argument)) {
+    if (isPreserved(argument)) {
       mergedArguments.splice(index, 0, structuredClone(argument))
     }
   }
@@ -643,7 +645,8 @@ export function setCallInAst({
   pathIfNewPipe,
   variableIfNewDecl,
   variableIfNewPipe,
-  labeledSelectionArgNames,
+  labeledSelectionArgNames = [],
+  originalBooleans,
   preserveUnlabeledArgument,
   wasmInstance,
 }: {
@@ -654,6 +657,7 @@ export function setCallInAst({
   variableIfNewDecl?: string
   variableIfNewPipe?: string
   labeledSelectionArgNames?: readonly string[]
+  originalBooleans?: CallEdit['originalBooleans']
   preserveUnlabeledArgument?: boolean
   wasmInstance: ModuleType
 }): Error | PathToNode {
@@ -676,12 +680,19 @@ export function setCallInAst({
       return result
     }
 
-    replaceCallInPlace(
-      result.node,
-      call,
-      labeledSelectionArgNames,
-      preserveUnlabeledArgument
-    )
+    // Selections are read-only on edit. An unchanged switch may represent a KCL expression.
+    const preserved = [...labeledSelectionArgNames]
+    for (const { label, arg } of call.arguments) {
+      if (
+        label &&
+        arg.type === 'Literal' &&
+        typeof arg.value === 'boolean' &&
+        originalBooleans?.[label.name] === arg.value
+      ) {
+        preserved.push(label.name)
+      }
+    }
+    replaceCallInPlace(result.node, call, preserved, preserveUnlabeledArgument)
     pathToNode = pathToEdit
   } else if (pathIfNewPipe) {
     const pipe = getNodeFromPath<Node<PipeExpression> | Node<CallExpressionKw>>(

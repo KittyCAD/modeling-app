@@ -9,6 +9,7 @@ import {
 import {
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import {
   createEdgeRefObjectExpression,
@@ -56,7 +57,8 @@ export function addHelix({
   length,
   ccw,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   wasmInstance: ModuleType
@@ -69,7 +71,6 @@ export function addHelix({
   radius?: KclCommandValue
   length?: KclCommandValue
   ccw?: boolean
-  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -171,6 +172,7 @@ export function addHelix({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.HELIX,

@@ -17,6 +17,7 @@ import {
   insertRegionVariablesAndOffsetPathToNode,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import {
   createEdgeRefObjectExpression,
@@ -90,7 +91,8 @@ export function addExtrude({
   hideSeams,
   bodyType,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -109,7 +111,6 @@ export function addExtrude({
   method?: KclPreludeExtrudeMethod
   hideSeams?: boolean
   bodyType?: KclPreludeBodyType
-  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -388,6 +389,7 @@ export function addExtrude({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.EXTRUDE,
@@ -428,7 +430,8 @@ export function addSweep({
   bodyType,
   version,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -443,7 +446,6 @@ export function addSweep({
   tagEnd?: string
   bodyType?: KclPreludeBodyType
   version?: KclCommandValue
-  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -643,6 +645,7 @@ export function addSweep({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SWEEP,
@@ -672,7 +675,8 @@ export function addLoft({
   tagEnd,
   bodyType,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -684,7 +688,6 @@ export function addLoft({
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
-  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -799,6 +802,7 @@ export function addLoft({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.LOFT,
@@ -829,7 +833,8 @@ export function addRevolve({
   tagEnd,
   bodyType,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   sketches: Selections
@@ -844,7 +849,6 @@ export function addRevolve({
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
-  nodeToEdit?: PathToNode
 }):
   | {
       modifiedAst: Node<Program>
@@ -980,6 +984,7 @@ export function addRevolve({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.REVOLVE,

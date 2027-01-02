@@ -12,6 +12,7 @@ import {
   getSelectionVarsForCall,
   insertVariableAndOffsetPathToNode,
   setCallInAst,
+  type CallEdit,
 } from '@src/lang/modifyAst'
 import { valueOrVariable } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
@@ -35,7 +36,8 @@ export function addPatternCircular3D({
   rotateDuplicates,
   useOriginal,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   solids: Selections
@@ -46,7 +48,6 @@ export function addPatternCircular3D({
   arcDegrees?: KclCommandValue
   rotateDuplicates?: boolean
   useOriginal?: boolean
-  nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
   const modifiedAst = structuredClone(ast)
@@ -180,6 +181,7 @@ export function addPatternCircular3D({
   const pathToNode = setCallInAst({
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.PATTERN,
@@ -204,9 +206,9 @@ export function addPatternLinear3D({
   axis,
   wasmInstance,
   useOriginal,
-  useOriginalOnOpen,
   nodeToEdit,
-}: {
+  originalBooleans,
+}: CallEdit & {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
   solids: Selections
@@ -215,8 +217,6 @@ export function addPatternLinear3D({
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
   useOriginal?: boolean
-  useOriginalOnOpen?: boolean
-  nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
   const modifiedAst = structuredClone(ast)
@@ -304,12 +304,9 @@ export function addPatternLinear3D({
 
   // Insert the function call into the AST at the appropriate location
   const pathToNode = setCallInAst({
-    labeledSelectionArgNames:
-      useOriginalOnOpen !== undefined && useOriginal === useOriginalOnOpen
-        ? ['useOriginal']
-        : [],
     ast: modifiedAst,
     call,
+    originalBooleans,
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.PATTERN,

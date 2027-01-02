@@ -1,6 +1,7 @@
 import type { Orientation } from '@rust/kcl-lib/bindings/Orientation'
 import type { Projection } from '@rust/kcl-lib/bindings/Projection'
 import type { Visibility } from '@rust/kcl-lib/bindings/Visibility'
+import type { CallEdit } from '@src/lang/modifyAst'
 import type { HoleBody, HoleBottom, HoleType } from '@src/lang/modifyAst/faces'
 import type {
   NamedViewCameraInput,
@@ -188,7 +189,6 @@ export type FilletCommandArgs = Override<
   {
     selection: Selections
     radius: KclCommandValue
-    tangentChainOnOpen?: boolean
     tag?: string
   }
 >
@@ -263,7 +263,7 @@ export type PatternCircular3DCommandArgs = Override<
 
 export type PatternLinear3DCommandArgs = Override<
   PointAndClickCommandArgs<'Pattern Linear 3D'>,
-  { axis: string; useOriginalOnOpen?: boolean }
+  { axis: string }
 >
 
 export type GdtFlatnessCommandArgs = Override<
@@ -319,7 +319,7 @@ export type DeleteFaceCommandArgs = Override<
 export type BlendCommandArgs = PointAndClickCommandArgs<'Blend'>
 export type JoinSurfacesCommandArgs = PointAndClickCommandArgs<'Join Surfaces'>
 
-export type StdLibModelingCommandSchema = {
+type StdLibCommandArgs = {
   'Named View': NamedViewCommandArgs
   Extrude: ExtrudeCommandArgs
   Sweep: SweepCommandArgs
@@ -368,4 +368,8 @@ export type StdLibModelingCommandSchema = {
   'Delete Face': DeleteFaceCommandArgs
   Blend: BlendCommandArgs
   'Join Surfaces': JoinSurfacesCommandArgs
+}
+
+export type StdLibModelingCommandSchema = {
+  [Name in keyof StdLibCommandArgs]: StdLibCommandArgs[Name] & CallEdit
 }
