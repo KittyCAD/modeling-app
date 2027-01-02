@@ -24,7 +24,12 @@ export async function mockExecAstAndReportErrors(
   ast: Node<Program>,
   rustContext: RustContext
 ): Promise<undefined | Error> {
-  const { errors } = await executeAstMock({ ast, rustContext })
+  // A previous result like shell = shell(...) can shadow the function on replay.
+  const { errors } = await executeAstMock({
+    ast,
+    rustContext,
+    usePrevMemory: false,
+  })
   if (errors.length > 0) {
     return new Error(errors.map((e) => e.message).join('\n'))
   }
