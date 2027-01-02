@@ -481,10 +481,11 @@ function controlFrameText(frame: GdtControlFrame, precision: number) {
 // Utils::MBD::formatTolerance without a leading zero.
 function formatTolerance(value: number, precision: number) {
   const text = toFixedHalfEven(value, precision)
-  if (value !== 0 && Math.abs(value) < 1 && precision > 0) {
-    return value > 0 ? text.slice(1) : `-${text.slice(2)}`
+  // Rounding can carry to 1, as 0.999 to 1.00, so check the rounded text.
+  if (value === 0) {
+    return text
   }
-  return text
+  return text.replace(/^(-?)0\./, '$1.')
 }
 
 // Inside a frame's box, each character is followed by the backward underline
