@@ -17,7 +17,7 @@ import {
 import { valueOrVariable } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -45,8 +45,8 @@ export function addPatternCircular3D({
   center: KclCommandValue // Point3d [x, y, z]
   wasmInstance: ModuleType
   arcDegrees?: KclCommandValue
-  rotateDuplicates?: boolean | KclCommandValue
-  useOriginal?: boolean | KclCommandValue
+  rotateDuplicates?: KclBooleanValue
+  useOriginal?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them
@@ -214,7 +214,7 @@ export function addPatternLinear3D({
   distance: KclCommandValue // number(Length)
   axis: KclCommandValue | string // Can be named axis (X, Y, Z) or array [x, y, z]
   wasmInstance: ModuleType
-  useOriginal?: boolean | KclCommandValue
+  useOriginal?: KclBooleanValue
   nodeToEdit?: PathToNode
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   // Clone the ast and nodeToEdit so we can freely edit them

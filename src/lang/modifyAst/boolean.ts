@@ -18,7 +18,7 @@ import {
 } from '@src/lang/queryAst'
 import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -368,8 +368,8 @@ export function addSplit({
   artifactGraph: ArtifactGraph
   targets: Selections
   tools?: Selections
-  merge?: boolean | KclCommandValue
-  keepTools?: boolean | KclCommandValue
+  merge?: KclBooleanValue
+  keepTools?: KclBooleanValue
   nodeToEdit?: PathToNode
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {

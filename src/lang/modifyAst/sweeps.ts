@@ -55,7 +55,7 @@ import {
   modelingStdLibCommandName,
   stdLibCommandArgAvailable,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import {
   KCL_DEFAULT_CONSTANT_PREFIXES,
   KCL_PRELUDE_BODY_TYPE_SOLID,
@@ -98,7 +98,7 @@ export function addExtrude({
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
-  symmetric?: boolean | KclCommandValue
+  symmetric?: KclBooleanValue
   direction?: Selections
   bidirectionalLength?: KclCommandValue
   tagStart?: string
@@ -108,7 +108,7 @@ export function addExtrude({
   twistAngleStep?: KclCommandValue
   twistCenter?: KclCommandValue
   method?: KclPreludeExtrudeMethod
-  hideSeams?: boolean | KclCommandValue
+  hideSeams?: KclBooleanValue
   bodyType?: KclPreludeBodyType
   nodeToEdit?: PathToNode
 }):
@@ -445,11 +445,11 @@ export function addSweep({
   sketches: Selections
   path: Selections
   wasmInstance: ModuleType
-  sectional?: boolean | KclCommandValue
+  sectional?: KclBooleanValue
   tolerance?: KclCommandValue
   relativeTo?: SweepRelativeTo
-  translateProfileToPath?: boolean | KclCommandValue
-  orientProfilePerpendicular?: boolean | KclCommandValue
+  translateProfileToPath?: KclBooleanValue
+  orientProfilePerpendicular?: KclBooleanValue
   tagStart?: string
   tagEnd?: string
   bodyType?: KclPreludeBodyType
@@ -694,7 +694,7 @@ export function addLoft({
   sketches: Selections
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
-  bezApproximateRational?: boolean | KclCommandValue
+  bezApproximateRational?: KclBooleanValue
   baseCurveIndex?: KclCommandValue
   tolerance?: KclCommandValue
   tagStart?: string
@@ -855,7 +855,7 @@ export function addRevolve({
   axis?: string
   edge?: Selections
   tolerance?: KclCommandValue
-  symmetric?: boolean | KclCommandValue
+  symmetric?: KclBooleanValue
   bidirectionalAngle?: KclCommandValue
   tagStart?: string
   tagEnd?: string

@@ -16,7 +16,7 @@ import type {
   STD_LIB_COMMANDS,
   StdLibCommandName,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLibCommands'
-import type { KclCommandValue } from '@src/lib/commandTypes'
+import type { KclBooleanValue, KclCommandValue } from '@src/lib/commandTypes'
 import type {
   KclPreludeBodyType,
   KclPreludeExtrudeMethod,
@@ -73,7 +73,7 @@ type PointAndClickStdLibCommandArg<
 // Maps KCL types to TS types, with a fallback to Selections
 type StdLibCommandArgValue<Arg extends { readonly ty: string | null }> =
   Arg['ty'] extends 'bool'
-    ? boolean | KclCommandValue
+    ? KclBooleanValue
     : Arg['ty'] extends 'string' | 'TagDecl'
       ? string
       : Arg['ty'] extends

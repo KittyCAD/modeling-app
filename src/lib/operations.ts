@@ -58,7 +58,11 @@ import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  KclBooleanValue,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -340,15 +344,16 @@ function retrieveFaceSelectionsForEdit(
 function extractBooleanArgument(
   { operation, call, code }: PrepareToEditProps,
   name: string
-): boolean | KclExpression | undefined {
+): KclBooleanValue | undefined {
   if (operation.type !== 'StdLibCall') return undefined
   const value = operation.labeledArgs[name]?.value
   if (value?.type !== 'Bool') return undefined
   const expr = call && findKwArg(name, call)
-  if (!expr || expr.type === 'Literal') return value.value
+  if (!expr) return undefined
+  if (expr.type === 'Literal') return value.value
   return {
     valueAst: expr,
-    valueCalculated: String(value.value),
+    valueCalculated: value.value ? 'true' : 'false',
     valueText: code.slice(toUtf16(expr.start, code), toUtf16(expr.end, code)),
   }
 }
@@ -3735,6 +3740,12 @@ export async function enterEditFlow({
         result.node.callee.name.name === operation.name
           ? result.node
           : undefined
+      // A runtime boolean alone cannot distinguish a literal from a parameter link.
+      for (const [name, arg] of Object.entries(operation.labeledArgs)) {
+        if (arg.value.type === 'Bool' && (!call || !findKwArg(name, call))) {
+          return new Error(`Missing ${name} in the current call`)
+        }
+      }
       const eventPayload = await stdLibInfo.prepareToEdit({
         ast,
         call,

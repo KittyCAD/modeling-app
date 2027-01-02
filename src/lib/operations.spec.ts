@@ -722,11 +722,11 @@ copies = patternLinear3d(body, instances = 4, distance = 4cm / 2, axis = Y, useO
   })
 
   it.each([
-    ['instances', '5'],
-    ['distance', '6mm'],
+    ['instances', '3', '5'],
+    ['distance', '4mm', '6mm'],
   ] as const)(
     'keeps the linear pattern Use Original parameter when editing %s',
-    async (field, text) => {
+    async (field, original, text) => {
       const { instance, rustContext, kclManager } =
         await buildTheWorldAndNoEngineConnection()
       const code = `@settings(kclVersion = 3.0)
@@ -735,7 +735,7 @@ profile = sketch(on = XY) {
   circle(center = [5mm, 0mm], start = [6mm, 0mm])
 }
 body = extrude(region(point = [5mm, 0mm], sketch = profile), length = 2mm)
-copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOriginal = keepOriginal)`
+copies = patternLinear3d(body, useOriginal = keepOriginal, instances = 3, distance = 4mm, axis = Y)`
 
       type Args = ModelingCommandSchema['Pattern Linear 3D']
       async function editPattern(code: string, changes: Partial<Args>) {
@@ -775,15 +775,20 @@ copies = patternLinear3d(body, instances = 3, distance = 4mm, axis = Y, useOrigi
       if (isErr(value) || 'errors' in value)
         throw new Error('Invalid pattern value')
       const edited = await editPattern(code, { [field]: value })
-      expect(edited).toContain(`${field} = ${text}`)
-      expect(edited).toContain('useOriginal = keepOriginal')
+      const expected = code.replace(
+        `${field} = ${original}`,
+        `${field} = ${text}`
+      )
+      expect(edited).toBe(recast(assertParse(expected, instance), instance))
 
       const updated = edited.replace(
         'keepOriginal = false',
         'keepOriginal = true'
       )
       const overridden = await editPattern(updated, { useOriginal: false })
-      expect(overridden).toContain('useOriginal = false')
+      expect(overridden).toBe(
+        updated.replace('useOriginal = keepOriginal', 'useOriginal = false')
+      )
     }
   )
 
@@ -911,7 +916,7 @@ profile = sketch(on = XY) {
 }
 region001 = region(point = [15mm, 10mm], sketch = profile)
 body = extrude(region001, length = 12mm, tagEnd = $topCap)
-fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], radius = 2mm, tangentChain = active)`
+fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.faces.topCap] }], tangentChain = active, radius = 2mm)`
         const ast = assertParse(code, instance)
         const { operations, artifactGraph } = await enginelessExecutor(
           ast,
@@ -944,8 +949,8 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
         })
         if (isErr(result)) throw result
         const expectedCode = code.replace(
-          'radius = 2mm, tangentChain = active',
-          `radius = 1mm, tangentChain = ${expected}`
+          'tangentChain = active, radius = 2mm',
+          `tangentChain = ${expected}, radius = 1mm`
         )
         expect(recast(result.modifiedAst, instance)).toBe(
           recast(assertParse(expectedCode, instance), instance)
@@ -954,7 +959,7 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     )
 
     it.each(['fillet', 'chamfer'])(
-      'restores evaluated booleans for %s',
+      'requires the original call to restore tangentChain for %s',
       async (name) => {
         const { instance, rustContext } =
           await buildTheWorldAndNoEngineConnection()
@@ -969,18 +974,14 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
           value: { type: 'Number', value: 7, ty: { type: 'Any' } },
           sourceRange: rangeOfText(code, '7'),
         }
+        const props = { operation, code, artifactGraph: new Map(), rustContext }
+        const ast = assertParse(code, instance)
         for (const value of [false, true]) {
           operation.labeledArgs.tangentChain = {
             value: { type: 'Bool', value },
             sourceRange: rangeOfText(code, 'chain'),
           }
-          const result = await enterEditFlow({
-            ast: assertParse(code, instance),
-            operation,
-            code,
-            artifactGraph: new Map(),
-            rustContext,
-          })
+          const result = await enterEditFlow({ ...props, ast })
           if (isErr(result)) throw result
           if (result.type !== 'Find and select command')
             throw new Error('Expected edit flow')
@@ -989,13 +990,16 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
             valueCalculated: String(value),
           })
         }
+        expect(await enterEditFlow(props)).toEqual(
+          new Error('Missing tangentChain in the current call')
+        )
       }
     )
   })
 
   it.each([
-    ['ccw = leftHand', true],
-    ['ccw = 1 < 2', true],
+    ['ccw = leftHand', { valueText: 'leftHand', valueCalculated: 'true' }],
+    ['ccw = 1 < 2', { valueText: '1 < 2', valueCalculated: 'true' }],
     ['ccw = false', false],
     ['', undefined],
   ] as const)('restores the helix direction with "%s"', async (arg, ccw) => {
@@ -1003,15 +1007,14 @@ fillet002 = fillet(body, edges = [{ sideFaces = [region001.tags.right, body.face
     const code = `@settings(kclVersion = 3.0)
 leftHand = true
 coil = helix(axis = Z, radius = 5mm, length = 25mm, revolutions = 5, angleStart = 0deg, ${arg})`
-    const { operations } = await enginelessExecutor(
-      assertParse(code, instance),
-      rustContext
-    )
+    const ast = assertParse(code, instance)
+    const { operations } = await enginelessExecutor(ast, rustContext)
     const operation = getAllOperations(operations).find(
       (op) => op.type === 'StdLibCall' && op.name === 'helix'
     )
     if (!operation) throw new Error('Missing helix operation')
     const edit = await enterEditFlow({
+      ast,
       operation,
       code,
       artifactGraph: new Map(),

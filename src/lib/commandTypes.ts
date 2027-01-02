@@ -49,6 +49,12 @@ export interface KclExpressionWithVariable extends KclExpression {
   insertIndex: number
 }
 export type KclCommandValue = KclExpression | KclExpressionWithVariable
+export type KclBooleanValue =
+  | boolean
+  | (KclExpression & {
+      valueCalculated: 'true' | 'false'
+      variableName?: never
+    })
 export type CommandInputType = INPUT_TYPE[number]
 export type CommandInputValidationState = {
   canSubmit: boolean
