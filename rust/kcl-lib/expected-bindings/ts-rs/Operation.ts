@@ -23,6 +23,10 @@ functionSourceRange: SourceRange,
  */
 unlabeledArg: OpArg | null, 
 /**
+ * Position among arguments written without a label, omitted when there is only one.
+ */
+inputIndex?: number, 
+/**
  * The labeled keyword arguments to the function.
  */
 labeledArgs: { [key in string]: OpArg }, } | { "type": "SketchBlock", 

@@ -267,6 +267,18 @@ y = foo(center = [3, 4])`,
   ).toStrictEqual(getNodePathFromSourceRange(ast2, sr(73, 74)))
 })
 
+it('resolves calls in each conditional branch to the same path as the editor', async () => {
+  const code = 'x = if a { first() } else if b { second() } else { third() }'
+  const ast = assertParse(code, instanceInThisFile)
+  for (const call of ['first()', 'second()', 'third()']) {
+    const start = code.indexOf(call)
+    const range = topLevelRange(start, start + call.length)
+    expect(await rustImplPathToNode(ast, range, instanceInThisFile)).toEqual(
+      getNodePathFromSourceRange(ast, range)
+    )
+  }
+})
+
 describe('relevantFileExtensions', () => {
   it('should return all lowercase extensions', () => {
     const extensions = relevantFileExtensions(instanceInThisFile)
