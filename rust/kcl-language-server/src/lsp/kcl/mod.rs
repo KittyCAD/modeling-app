@@ -723,6 +723,10 @@ impl Backend {
                 }
             };
 
+            let Some(text) = params.text.get(token.start..token.end) else {
+                continue;
+            };
+            let length = text.encode_utf16().count() as u32;
             let source_range: SourceRange = token.into();
             let position = source_range.start_to_lsp_position(&params.text);
 
@@ -858,7 +862,7 @@ impl Backend {
                 let semantic_token = SemanticToken {
                     delta_line: position.line - last_position.line + 1,
                     delta_start: 0,
-                    length: (token.end - token.start) as u32,
+                    length,
                     token_type: token_type_index,
                     token_modifiers_bitset,
                 };
@@ -876,7 +880,7 @@ impl Backend {
                 } else {
                     position.character - last_position.character
                 },
-                length: (token.end - token.start) as u32,
+                length,
                 token_type: token_type_index,
                 token_modifiers_bitset,
             };
