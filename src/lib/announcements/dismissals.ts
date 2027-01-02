@@ -4,6 +4,7 @@ import {
   type ResourceDirectory,
   type ResourceName,
 } from '@src/lib/resources/directory'
+import * as Either from 'effect/Either'
 
 export type DismissalMarker = {
   readonly id: string
@@ -35,6 +36,7 @@ export function createDismissals({
   async function save(name: ResourceName) {
     try {
       await directory.create(name, 'true')
+      Either.try(() => sessionStorage.removeItem(key + name))
       return true
     } catch (error) {
       console.warn('Could not save announcement dismissal', error)
@@ -59,6 +61,12 @@ export function createDismissals({
     dismissed: (id: string) => dismissed.value.has(id),
     async shouldShow({ id, name }: DismissalMarker) {
       if (dismissed.peek().has(id)) return false
+      const pending = Either.try(() => sessionStorage.getItem(key + name))
+      if (Either.getOrUndefined(pending) === 'true') {
+        remember(id)
+        void save(name)
+        return false
+      }
       try {
         if ((await directory.read(name)) !== undefined) return false
         // Released versions stored dismissals by account and popup ID.
@@ -75,6 +83,7 @@ export function createDismissals({
       }
     },
     dismiss({ id, name }: DismissalMarker) {
+      Either.try(() => sessionStorage.setItem(key + name, 'true'))
       remember(id)
       channel?.postMessage(id)
       return save(name)
