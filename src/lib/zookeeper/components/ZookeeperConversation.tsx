@@ -576,6 +576,8 @@ export const ZookeeperConversationInput = (
     attachments,
   } = useDraftSnapshot(props.prompt.draft)
   const missingPaste = useSyncExternalStore(draft.subscribe, draft.missingPaste)
+  const missingFiles =
+    useSyncExternalStore(draft.subscribe, draft.expectedUploads) > 0
   const setValue = draft.setText
   const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
@@ -1097,23 +1099,41 @@ export const ZookeeperConversationInput = (
             onPaste={handlePaste}
             className="w-full shrink-0 resize-none overflow-auto border-0 bg-transparent text-sm text-default placeholder:text-2 focus-visible:outline-none"
           ></textarea>
-          {missingPaste ? (
+          {missingPaste || missingFiles ? (
             <div role="alert" className="flex items-center gap-2 text-xs">
               <span>
-                Pasted text was not restored. Paste it again before sending.
+                {missingPaste &&
+                  missingFiles &&
+                  'Text and files are missing. Paste the text and reattach the files before sending.'}
+                {missingPaste &&
+                  !missingFiles &&
+                  'Pasted text was not restored. Paste it again before sending.'}
+                {missingFiles &&
+                  !missingPaste &&
+                  'Files were not restored. Attach them again before sending.'}
               </span>
               <button
                 type="button"
                 className="underline"
-                aria-label="Dismiss pasted text warning"
-                onClick={draft.dismissMissingPaste}
+                aria-label={
+                  missingFiles
+                    ? 'Dismiss missing attachment warning'
+                    : 'Dismiss pasted text warning'
+                }
+                onClick={(event) => {
+                  draft.dismissMissingPaste()
+                  draft.dismissMissingUploads()
+                  if (event.detail === 0) refDiv.current?.focus()
+                }}
               >
                 Dismiss
               </button>
             </div>
-          ) : attachments.some((item) => item.isPastedText) ? (
+          ) : attachments.length > 0 ? (
             <p className="text-xs text-2">
-              Reloading removes pasted text attachments.
+              {attachments.some((item) => !item.isPastedText)
+                ? 'Reloading removes all attachments.'
+                : 'Reloading removes pasted text attachments.'}
             </p>
           ) : null}
           {attachments.length > 0 && (

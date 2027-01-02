@@ -38,6 +38,60 @@ afterEach(async () => {
   sessionStorage.clear()
 })
 
+it('remembers missing uploads separately from a paste across reloads and project moves', () => {
+  const key = firstPromptKey()
+  const reload = () => createComposerDrafts(account).drafts
+  const draft = drafts().get(key)
+  const file = (name: string) => ({
+    file: new File(['private dimensions'], name),
+    isPastedText: false,
+  })
+  const view = file('view.png')
+  const sketch = file('sketch.png')
+  const paste = { ...file('notes.txt'), isPastedText: true }
+  draft.setText('Compare these')
+  draft.setAttachments([view, sketch, paste])
+  expect(Object.values(sessionStorage).sort()).toEqual(['2', 'paste'])
+
+  const restored = reload()
+  const home = restored.get(key)
+  expect(home.attachments()).toEqual([])
+  expect(createComposerDrafts('other').drafts.get(key).expectedUploads()).toBe(
+    0
+  )
+  expect(restored.get('reply').expectedUploads()).toBe(0)
+  home.setAttachments([paste, view])
+  expect(home.missingPaste()).toBe(false)
+  expect(home.expectedUploads()).toBe(2)
+  restored.moveFirstPrompt(undefined, '/frame')
+  expect(home.expectedUploads()).toBe(0)
+
+  const after = reload().get(firstPromptKey('/frame'))
+  expect(after.expectedUploads()).toBe(2)
+  after.setAttachments([view, sketch])
+  expect(after.expectedUploads()).toBe(0)
+  expect(after.missingPaste()).toBe(true)
+})
+
+it('clears the upload reminder on dismissal or removing the file before reload', () => {
+  const key = firstPromptKey()
+  const reload = () => createComposerDrafts(account).drafts.get(key)
+  const file = { file: new File(['9mm'], 'bore.txt'), isPastedText: false }
+  const prompt = drafts().get(key)
+  prompt.setAttachments([file])
+  const restored = reload()
+  expect(restored.expectedUploads()).toBe(1)
+  restored.dismissMissingUploads()
+  expect(reload().expectedUploads()).toBe(0)
+  prompt.setAttachments([file])
+  prompt.setAttachments([])
+  expect(reload().expectedUploads()).toBe(0)
+  prompt.setText('Use this')
+  prompt.setAttachments([file])
+  reload().setText('')
+  expect(reload().expectedUploads()).toBe(0)
+})
+
 it('isolates first prompts, replies and files across sign-out and account switches', () => {
   const path = '/projects/shared'
   const { result } = renderHook(() => ({

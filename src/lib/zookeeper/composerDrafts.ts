@@ -111,7 +111,7 @@ export function createComposerDrafts(userId?: string) {
     batch(() => {
       if (reminder.count) target.count = reminder.count
       destination.setText(source.text())
-      destination.setAttachments(source.attachments())
+      destination.setAttachments(source.attachments(), source.expectedUploads())
       source.setText('')
       source.setAttachments([])
     })
@@ -192,6 +192,30 @@ function createDraft(store: DraftStore, conversation?: string) {
       // The live draft is still usable.
     }
   }
+  // An upload and a pasted block can be missing independently. Remember counts only.
+  const uploadKey = key && key + '.uploadCount'
+  let expectedUploads = 0
+  if (uploadKey) {
+    try {
+      const saved = Number(sessionStorage.getItem(uploadKey))
+      if (Number.isSafeInteger(saved) && saved > 0) expectedUploads = saved
+    } catch {
+      // Storage can be disabled.
+    }
+  }
+  function syncUploads(expected: number) {
+    if (!uploadKey || !store.active) return
+    const uploaded = attachments.filter((item) => !item.isPastedText).length
+    expectedUploads =
+      expected > uploaded && (text || attachments.length) ? expected : 0
+    const count = expectedUploads || uploaded
+    try {
+      if (count) sessionStorage.setItem(uploadKey, String(count))
+      else sessionStorage.removeItem(uploadKey)
+    } catch {
+      // The live draft is still usable.
+    }
+  }
   const listeners = new Set<() => void>()
   if (first) {
     text =
@@ -267,15 +291,27 @@ function createDraft(store: DraftStore, conversation?: string) {
       syncPasteMarker(true)
       for (const listener of listeners) listener()
     },
+    expectedUploads: () => expectedUploads,
+    dismissMissingUploads(this: void) {
+      if (!expectedUploads) return
+      syncUploads(0)
+      for (const listener of listeners) listener()
+    },
     attachments: () => attachments,
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
       text = typeof next === 'function' ? next(text) : next
+      if (expectedUploads && !text && !attachments.length) syncUploads(0)
       notify()
     },
-    setAttachments(this: void, next: SetStateAction<Attachment[]>) {
+    setAttachments(
+      this: void,
+      next: SetStateAction<Attachment[]>,
+      expected = expectedUploads
+    ) {
       attachments = typeof next === 'function' ? next(attachments) : next
       syncPasteMarker()
+      syncUploads(expected)
       notify()
     },
   }
