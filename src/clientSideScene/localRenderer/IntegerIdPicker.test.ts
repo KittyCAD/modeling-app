@@ -150,7 +150,7 @@ describe('IntegerIdPicker', () => {
         width: number,
         height: number
       ) => {
-        expect([x, y, width, height]).toEqual([9, 17, 1, 1])
+        expect([x, y, width, height]).toEqual([402, 201, 1, 1])
         return Uint32Array.of(
           target.texture.name === 'local-renderer-grown-selection-ids'
             ? grownId
@@ -162,8 +162,10 @@ describe('IntegerIdPicker', () => {
     const renderer = {
       backend: {},
       autoClear: true,
-      domElement: { getBoundingClientRect: () => ({ width: 32, height: 32 }) },
-      getDrawingBufferSize: (size: Vector2) => size.set(32, 32),
+      domElement: {
+        getBoundingClientRect: () => ({ width: 800, height: 400 }),
+      },
+      getDrawingBufferSize: (size: Vector2) => size.set(800, 400),
       getRenderTarget: () => null,
       setRenderTarget: vi.fn(),
       render,
@@ -182,7 +184,14 @@ describe('IntegerIdPicker', () => {
       { source: sketchLine, targets: [{ object: sketchLine, ranges: [] }] }
     )
     const camera = new PerspectiveCamera()
-    const cursor = { x: 9, y: 17, streamWidth: 32, streamHeight: 32, camera }
+    // Dividing before scaling rounds both coordinates just below the pixel boundary.
+    const cursor = {
+      x: 402,
+      y: 201,
+      streamWidth: 800,
+      streamHeight: 400,
+      camera,
+    }
 
     expect((await picker.pick(cursor))?.target).toBe(edge)
     grownId = sketchId

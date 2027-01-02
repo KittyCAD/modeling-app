@@ -73,7 +73,7 @@ command: ModelingCmd,
  */
 omitFromGraph?: boolean, };
 
-export type ArtifactGraph = { map: { [key in ArtifactId]: Artifact }, itemCount: number, };
+export type ArtifactGraph = { map: { [key in ArtifactId]: Artifact }, itemCount: number, booleanResults?: Array<BooleanResult>, };
 
 /**
  * API-owned camera orientation used by named-view artifacts, equivalent to
@@ -112,6 +112,13 @@ export type ArtifactSweepMethod = "new" | "merge";
  * except those the view's hide list names; `Hide` means the reverse.
  */
 export type ArtifactVisibility = "show" | "hide";
+
+/**
+ * One completed Boolean call, in execution order within its module.
+ * The source range can point into a function defined in another module.
+ * Body IDs follow KCL return order and can include reused inputs or be empty.
+ */
+export type BooleanResult = { moduleId: ModuleId, sourceRange: SourceRange, operation: CompositeSolidSubType, commandId: string, outputIds: Array<string>, };
 
 export type Cap = { id: ArtifactId, subType: CapSubType, edgeCutEdgeIds: Array<ArtifactId>, sweepId: ArtifactId, pathIds: Array<ArtifactId>, 
 /**
@@ -395,8 +402,10 @@ copyIds: Array<ArtifactId>,
 copyFaceIds: Array<ArtifactId>, 
 /**
  * IDs of copied edges created by the pattern operation.
+ * For edge i, copyEdgeOwnerIndices[i] is the index of its owner in copyIds.
+ * Older artifacts omit copyEdgeOwnerIndices.
  */
-copyEdgeIds: Array<ArtifactId>, codeRef: CodeRef, };
+copyEdgeIds: Array<ArtifactId>, copyEdgeOwnerIndices?: Array<number>, codeRef: CodeRef, };
 
 export type PatternSubType = "circular" | "linear" | "transform";
 

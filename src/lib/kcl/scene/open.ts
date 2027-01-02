@@ -188,7 +188,8 @@ export async function openKclScene({
           manager.tearDown({ route: 'service-disposed', initiatedBy: 'client' })
         return new SceneDisconnected(
           connection.message,
-          !manager.lastConnectionError?.terminal
+          !manager.lastConnectionError?.terminal,
+          { connectionErrorKind: manager.lastConnectionError?.kind }
         )
       }
       return {
@@ -550,6 +551,7 @@ function watchConnection(
 }
 
 export interface KclGeometryResource {
+  readonly commands?: Pick<ConnectionManager, 'pendingCommands'>
   readonly send?: SceneConnection['send']
   readonly presentation: 'geometry-only'
   readonly runtime: KclRuntime
@@ -629,6 +631,7 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
+      commands: { pendingCommands: manager.pendingCommands },
       send: connection.send,
       runtime,
       isConnected: watch.isConnected,

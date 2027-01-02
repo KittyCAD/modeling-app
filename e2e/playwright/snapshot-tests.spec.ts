@@ -143,6 +143,12 @@ function runTestForTheme(mode: Themes) {
         { format: 'ratio' }
       )
 
+      for (const name of ['Front plane XZ', 'Top plane XY', 'Side plane YZ']) {
+        await expect(
+          toolbar.featureTreePane.getByRole('button', { name, exact: true })
+        ).toBeVisible()
+      }
+
       await expect(page).toHaveScreenshot(
         screenshotName(step++, 'project-created', mode),
         screenshotOptions(page)

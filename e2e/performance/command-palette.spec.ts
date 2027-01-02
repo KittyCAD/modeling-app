@@ -98,6 +98,8 @@ test('harness detects a delayed pointerdown before the command-palette click', a
   cmdBar,
   tronApp,
 }, testInfo) => {
+  // The lazy credits meter shifts Commands when it mounts beside it.
+  await expect(page.getByTestId('billing-remaining-bar')).toBeVisible()
   await startCapture(page)
   await page.evaluate((delayMs) => {
     document.addEventListener(
@@ -126,6 +128,7 @@ test('harness detects a delayed pointerdown before the command-palette click', a
           })
         })
     )
+    await cmdBar.cmdBarOpenBtn.hover()
     await page.mouse.up()
     await waitForSample(page, OPEN, 1)
     await expect(page.getByTestId('cmd-bar-search')).toBeEditable()

@@ -23,10 +23,8 @@ or close a replacement connection on the same manager. `attachVideo` attaches it
 media to a video element and returns a detach callback. Detaching leaves the
 connection open, and an old callback cannot detach a newer attachment.
 
-The caller decides when to reconnect and how to report errors. The legacy route
-supplies these decisions through
-[`useTryConnect`](../../../hooks/network/useTryConnect.tsx); Modeling views use
-[`createKclSession`](../modeling/session.ts).
+Each Modeling view uses [`createKclSession`](../modeling/session.ts) to decide
+when to reconnect and how to report errors.
 
 [`LocalRendererHost`](../../../clientSideScene/localRenderer/host.ts) supplies the
 local renderer with native export, execution events, artifacts, camera, selection,
