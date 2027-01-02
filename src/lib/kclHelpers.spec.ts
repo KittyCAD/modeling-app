@@ -1,10 +1,18 @@
-import type { ParseResult, SourceRange } from '@src/lang/wasm'
+import {
+  assertParse,
+  recast,
+  type ParseResult,
+  type SourceRange,
+} from '@src/lang/wasm'
 import {
   getCalculatedKclExpressionValue,
   getStringValue,
   stringToKclExpression,
 } from '@src/lib/kclHelpers'
-import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
+import {
+  assertNotErr,
+  buildTheWorldAndNoEngineConnection,
+} from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
 
 describe('KCL expression calculations', () => {
@@ -39,6 +47,33 @@ describe('KCL expression calculations', () => {
       type: 'Literal',
     })
   })
+
+  it.each([
+    ['-45.5', '-45.5deg', '-45.5deg'],
+    ['15 + 30', '(15 + 30) * 1deg', '45deg'],
+    ['0.5rad', '0.5rad', '0.5rad'],
+  ])(
+    'keeps %s editable and submits an explicit angle',
+    async (input, code, calculated) => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const result = await stringToKclExpression(input, rustContext, {
+        explicitAngleUnits: true,
+      })
+      assertNotErr(result)
+      if ('errors' in result) throw new Error('Invalid KCL')
+      expect(result).toMatchObject({
+        valueText: input,
+        valueCalculated: calculated,
+      })
+      const ast = assertParse('angle = 0deg', instance)
+      const declaration = ast.body[0]
+      if (declaration.type !== 'VariableDeclaration')
+        throw new Error('Expected an angle declaration')
+      declaration.declaration.init = result.valueAst
+      expect(recast(ast, instance)).toBe(`angle = ${code}\n`)
+    }
+  )
 
   it('returns NAN for an invalid expression', async () => {
     const { rustContext } = await buildTheWorldAndNoEngineConnection()
