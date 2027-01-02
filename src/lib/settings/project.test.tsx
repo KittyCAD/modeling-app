@@ -1,3 +1,8 @@
+import { posix } from 'node:path'
+import fsZds from '@src/lib/fs-zds'
+import { openProjectSession } from '@src/lib/projectSession/next/openProjectSession'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import * as projectFiles from '@src/lib/projectSession/next/utils'
 import type { Setting } from '@src/lib/settings/Setting'
 import { SettingsFieldInput } from '@src/lib/settings/components/SettingsFieldInput'
 import {
@@ -244,6 +249,61 @@ it('rejects prepared settings after their settings actor has been disposed', asy
   expect(prepared.applyToSession(new AbortController().signal)).toBeInstanceOf(
     Error
   )
+})
+
+it('keeps both grid settings when a user save starts while opening the editor', async () => {
+  const actor = await setup()
+  const projects = createProjectSessionService(testFileOperations)
+  const { path, name } = target
+  vi.spyOn(fsZds, 'relative').mockImplementation(posix.relative.bind(posix))
+  vi.spyOn(fsZds, 'join').mockImplementation(posix.join.bind(posix))
+  vi.spyOn(projectFiles, 'readProject').mockResolvedValue({
+    contents: {
+      path,
+      name,
+      children: [
+        { name: 'main.kcl', path: path + '/main.kcl', children: null },
+      ],
+    },
+    metadata: { title: name, readWriteAccess: true },
+  })
+  const loaded = createSettings()
+  loaded.modeling.showSketchGrid.project = true
+  const saving = Promise.withResolvers<undefined>()
+  vi.mocked(settingsUtils.saveSettings).mockReturnValue(saving.promise)
+  const opening = openProjectSession(
+    { type: 'local', path },
+    { kind: 'entrypoint' },
+    new AbortController().signal,
+    {
+      projects,
+      files: testFileOperations,
+      ownsServices: () => true,
+      libraries: () => [],
+      prepare: (project, signal) =>
+        prepareProjectSettings(actor, project, async () => loaded, signal),
+      closeLegacyProject: vi.fn(),
+      openEditor: async () => {
+        actor.send({
+          type: 'set.modeling.fixedSizeGrid',
+          data: { level: 'user', value: false },
+        })
+        return undefined
+      },
+    }
+  )
+  const [session] = await Promise.all([
+    opening,
+    vi.waitFor(() => {
+      expect(settingsUtils.saveSettings).toHaveBeenCalled()
+      expect(projects.currentSession.peek()).toBeUndefined()
+      saving.resolve(undefined)
+    }),
+  ])
+  expect(session).toBe(projects.currentSession.peek())
+  const { modeling } = actor.getSnapshot().context
+  expect(modeling.showSketchGrid.current).toBe(true)
+  expect(modeling.fixedSizeGrid.current).toBe(false)
 })
 
 it('waits for a pending save before reading the same project again', async () => {
