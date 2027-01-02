@@ -13,6 +13,7 @@ import type {
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { testCorrespondenceBridge } from '@src/lib/kcl/correspondence/testBridge'
+import { codeCursor } from '@src/lib/kcl/machine/codeSketch'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
 import { MachineModelingView } from '@src/lib/kcl/machine/View'
@@ -2602,6 +2603,59 @@ it('highlights scene hover ranges in the mounted Code editor without moving its 
     bridge.dispose()
     code.destroy()
     await view.dispose()
+  }
+})
+
+it('highlights selected operations up to the next line in either direction', async () => {
+  const source = `@settings(kclVersion = 3.0)
+// π
+offsetPlane(XY, offset = 10mm)
+offsetPlane(YZ, offset = 20mm)
+offsetPlane(XZ, offset = 30mm)`
+  const opened = await openMachineTestView('streamed', source)
+  const { view, owner, behavior, deps } = opened
+  const code = new EditorView({ doc: source, extensions: codeCursor })
+  Object.assign(behavior.view, { codeView: signal(code) })
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.areaState,
+  })
+  try {
+    await act(async () =>
+      render(
+        <ModelingFeatureTree
+          owner={owner}
+          context={behavior}
+          execution={execution.state}
+          openModeling={() => {}}
+          revealSource={async () => {}}
+          fileOperations={deps.fileOperations}
+        />
+      )
+    )
+    const first = code.state.doc.line(3).from
+    const third = code.state.doc.line(5).from
+    const highlighted = async (anchor: number, head: number) => {
+      await act(async () =>
+        code.dispatch({
+          selection: { anchor, head },
+          userEvent: 'select.keyboard',
+        })
+      )
+      return screen
+        .getAllByTestId('feature-tree-operation-item')
+        .filter((row) => row.textContent?.includes('Offset Plane'))
+        .map((row) => row.classList.contains('bg-primary/25'))
+    }
+    expect(await highlighted(first, third)).toEqual([true, true, false])
+    expect(await highlighted(third, first)).toEqual([true, true, false])
+    expect(await highlighted(third, third)).toEqual([false, false, true])
+  } finally {
+    cleanupReact()
+    code.destroy()
+    execution.dispose()
+    await opened.dispose()
   }
 })
 
