@@ -3090,6 +3090,28 @@ describe('ZookeeperConversation', () => {
       ).not.toBeInTheDocument()
     })
 
+    test.each([
+      ['appending text', 1, 'a'.repeat(5000), false],
+      ['replacing selected text', 0, 'a'.repeat(5000), true],
+      ['appending text with CRLF', 1, 'a'.repeat(4998) + '\r\n', true],
+    ])('checks the prompt limit when %s', (_, start, text, inline) => {
+      renderConversation()
+      const textarea = screen.getByRole<HTMLTextAreaElement>('textbox', {
+        name: 'Message Zookeeper',
+      })
+      fireEvent.change(textarea, { target: { value: 'Z' } })
+      textarea.setSelectionRange(start, 1)
+
+      const defaultAllowed = fireEvent.paste(textarea, {
+        clipboardData: { files: [], getData: () => text },
+      })
+
+      expect(defaultAllowed).toBe(inline)
+      expect(
+        screen.queryAllByRole('button', { name: /^Remove pasted-text-/ })
+      ).toHaveLength(inline ? 0 : 1)
+    })
+
     test('sends a paste over the limit as an attachment alongside the existing prompt', async () => {
       const handleProcess = vi.fn()
       renderConversation(handleProcess)

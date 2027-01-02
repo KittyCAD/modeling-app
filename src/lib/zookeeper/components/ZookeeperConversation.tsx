@@ -950,7 +950,7 @@ export const ZookeeperConversationInput = (
     appendAttachments(files)
   }
 
-  const handlePaste = (e: React.ClipboardEvent) => {
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (props.disabled) return
 
     const files = Array.from(e.clipboardData.files)
@@ -972,7 +972,14 @@ export const ZookeeperConversationInput = (
     }
 
     const text = e.clipboardData.getData('text/plain')
-    if (text.length <= MAX_INLINE_PASTE_LENGTH) return
+    if (!text) return
+    const { value, selectionStart, selectionEnd } = e.currentTarget
+    const retained = value.length - (selectionEnd - selectionStart)
+    if (
+      text.length <= MAX_INLINE_PASTE_LENGTH &&
+      retained + text.replace(/\r\n?/g, '\n').length <= MAX_INLINE_PASTE_LENGTH
+    )
+      return
 
     e.preventDefault()
     // Attachment names persist across turns, so each paste needs a unique name.
