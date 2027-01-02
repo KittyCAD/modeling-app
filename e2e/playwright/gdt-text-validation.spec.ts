@@ -20,7 +20,7 @@ body = extrude(region(segments = [profile.circle1]), length = 10mm)
       .click()
     await page.getByTestId('dropdown-gdt-note').click()
     for (const text of [
-      'Use "datum A"',
+      `Use the part's "datum A"`,
       'C:\\parts',
       'line\nbreak',
       'tab\there',
@@ -28,16 +28,16 @@ body = extrude(region(segments = [profile.circle1]), length = 10mm)
       await modelingDialog.input('note').fill(text)
       await modelingDialog.submitButton.click()
       await expect(modelingDialog.locator.getByRole('alert')).toContainText(
-        /Double quotes|Backslashes|single line/
+        /single or double quotes|Backslashes|single line/
       )
       await expect(modelingDialog.input('note')).toHaveValue(text)
       await editor.expectEditor.not.toContain('gdt::note(')
     }
-    await modelingDialog.input('note').fill("Use the part's datum")
+    await modelingDialog.input('note').fill('Use "datum A" after polish')
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
     await scene.settled()
     await editor.expectEditor.toContain('gdt::note(')
-    await editor.expectEditor.toContain("Use the part's datum")
+    await editor.expectEditor.toContain(`note = 'Use "datum A" after polish'`)
     expect(
       await scene.streamWrapper.evaluate((element) =>
         element.playwrightScene!.runtime.failed.peek()

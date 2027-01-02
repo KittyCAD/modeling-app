@@ -95,6 +95,7 @@ describe('commandBarMachine', () => {
   it.each([false, true])(
     'keeps invalid GDT text at the input step and accepts a corrected value (prefilled: %s)',
     async (prefilled) => {
+      const invalid = `Use the part's "datum A"`
       const onSubmit = vi.fn()
       const command = {
         scopes: GLOBAL_COMMAND_SCOPES,
@@ -106,7 +107,8 @@ describe('commandBarMachine', () => {
           note: {
             inputType: 'text',
             required: true,
-            validation: ({ data }) => validateGdtText({ data: data.note }),
+            validation: ({ data }) =>
+              validateGdtText({ data: data.note, isNote: true }),
           },
         },
       } satisfies Command
@@ -123,15 +125,13 @@ describe('commandBarMachine', () => {
           type: 'Select command',
           data: {
             command,
-            ...(prefilled
-              ? { argDefaultValues: { note: 'Use "datum A"' } }
-              : {}),
+            ...(prefilled ? { argDefaultValues: { note: invalid } } : {}),
           },
         })
         if (!prefilled) {
           actor.send({
             type: 'Submit argument',
-            data: { note: 'Use "datum A"' },
+            data: { note: invalid },
           })
         }
         await vi.waitFor(() => {
@@ -142,18 +142,18 @@ describe('commandBarMachine', () => {
           ).toBe(true)
         })
         expect(actor.getSnapshot().context.argumentsToSubmit.note).toBe(
-          prefilled ? 'Use "datum A"' : undefined
+          prefilled ? invalid : undefined
         )
         expect(onSubmit).not.toHaveBeenCalled()
         actor.send({
           type: 'Submit argument',
-          data: { note: 'Use datum A' },
+          data: { note: 'Use "datum A"' },
         })
         await vi.waitFor(() =>
           expect(actor.getSnapshot().matches('Review')).toBe(true)
         )
         expect(actor.getSnapshot().context.argumentsToSubmit.note).toBe(
-          'Use datum A'
+          'Use "datum A"'
         )
       } finally {
         actor.stop()
