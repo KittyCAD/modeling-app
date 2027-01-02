@@ -19,6 +19,11 @@ export const CREATE_CLOUD_LIBRARY_COMMAND = 'Create cloud library'
 export const RENAME_CLOUD_LIBRARY_COMMAND = 'Rename cloud library'
 export const SET_LIBRARY_DESCRIPTION_COMMAND = 'Set library description'
 
+function validName(name: string) {
+  const length = Array.from(name).length
+  return length >= 1 && length <= 255
+}
+
 export function createCloudLibraryCommand({
   enabled,
   organization,
@@ -49,7 +54,7 @@ export function createCloudLibraryCommand({
         validation: async ({ data }) => {
           const name = String(data.name ?? '').trim()
           return (
-            (name.length >= 1 && name.length <= 255) ||
+            validName(name) ||
             'Enter a library name between 1 and 255 characters.'
           )
         },
@@ -82,10 +87,11 @@ export function createCloudLibraryCommand({
     operation: deferOperation(async (data) => {
       const name = data?.name?.trim() ?? ''
       const scope = data?.scope ?? 'personal'
-      if (!enabled() || !name || name.length > 255)
+      if (!enabled() || !validName(name)) {
         return Promise.reject(
           new Error('Enter a valid library name while signed in and online.')
         )
+      }
       try {
         await createLibrary(name, scope)
       } catch (error) {
@@ -142,10 +148,6 @@ export function createCloudLibraryRenameCommand({
 > {
   const { getLibrary, library } = libraryPicker(libraries)
   const validationMessage = 'Enter a library name between 1 and 255 characters.'
-  const validName = (name: string) => {
-    const length = Array.from(name).length
-    return length >= 1 && length <= 255
-  }
   return {
     name: RENAME_CLOUD_LIBRARY_COMMAND,
     description: 'Change the name of a cloud library you manage',
