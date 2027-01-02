@@ -1,0 +1,40 @@
+.grid {
+  @apply min-h-0 flex-1 select-none overflow-auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
+.heading,
+.cell {
+  @apply absolute top-0 h-full truncate border-b border-r b-4 px-2;
+}
+
+.heading {
+  @apply flex items-center justify-center bg-2 text-xs font-medium text-2 tabular-nums;
+}
+
+.heading:first-child {
+  @apply sticky left-0 z-10;
+}
+
+.heading[data-selected="true"] {
+  @apply text-primary;
+}
+
+.cell {
+  cursor: cell;
+  line-height: 27px;
+  white-space: pre;
+}
+
+.cell[aria-selected="true"] {
+  @apply bg-primary/10;
+}
+
+.cell[data-active="true"] {
+  @apply outline outline-1 -outline-offset-1 outline-primary;
+}
+
+.grid:focus-visible .cell[data-active="true"] {
+  @apply outline-2 -outline-offset-2;
+}
