@@ -1059,7 +1059,7 @@ it('reveals the current chat locally and waits for the destination controller wh
     localProjectPath: '/housing',
   }))
   const currentProject = signal({
-    contents: { path: '/bracket' },
+    contents: { name: 'bracket', path: '/bracket', children: [] },
     metadata: {},
   })
   const controllerFor = (path: string) => ({
@@ -1116,7 +1116,10 @@ it('reveals the current chat locally and waits for the destination controller wh
     )
     expect(bracket.openConversation).toHaveBeenCalledOnce()
     const housing = controllerFor('/housing')
-    currentProject.value = { contents: { path: '/housing' }, metadata: {} }
+    currentProject.value = {
+      contents: { name: 'housing', path: '/housing', children: [] },
+      metadata: {},
+    }
     prompts.attach(housing)
     expect(housing.openConversation).toHaveBeenCalledExactlyOnceWith('housing')
     expect(navigate).toHaveBeenCalledOnce()
@@ -1237,7 +1240,7 @@ it('switches projects from the sidebar and reveals a missing chat Area once', as
     }
   )
   const currentProject = signal({
-    contents: { path: '/housing' },
+    contents: { name: 'housing', path: '/housing', children: [] },
     metadata: {},
   })
   try {
@@ -1267,7 +1270,10 @@ it('switches projects from the sidebar and reveals a missing chat Area once', as
         '/local/%2Fbracket'
       )
     )
-    currentProject.value = { contents: { path: '/bracket' }, metadata: {} }
+    currentProject.value = {
+      contents: { name: 'bracket', path: '/bracket', children: [] },
+      metadata: {},
+    }
     const arrangement = createArrangement(
       {
         id: 'files-only',
