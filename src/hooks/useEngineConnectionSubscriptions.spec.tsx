@@ -345,6 +345,16 @@ test('resolves only the latest rapid hover on the next frame without a debounce'
   unmount()
 })
 
+test('clears a highlight starting at offset zero when the cursor leaves', () => {
+  const { highlight, kclManager, setHighlightRange, unmount } = mountHover()
+  kclManager.highlightRange = [[0, 57, 0]]
+
+  highlight('')
+
+  expect(setHighlightRange).toHaveBeenCalledExactlyOnceWith([[0, 0, 0]])
+  unmount()
+})
+
 test('cancels the queued hover query when the cursor leaves the entity', async () => {
   vi.useFakeTimers()
   const { highlight, sendSceneCommand, unmount } = mountHover()
