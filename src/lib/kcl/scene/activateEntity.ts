@@ -46,7 +46,8 @@ export async function activateSceneEntityAtPoint(
     kclManager: Pick<
       KclManager,
       'artifactGraph' | 'ast' | 'code' | 'operationsByModule' | 'rustContext'
-    >
+    > &
+      Partial<Pick<KclManager, 'fileNames' | 'path'>>
     engineCommandManager: ConnectionManager
     commandBarActor: CommandBarActorType
     wasmInstance: ModuleType
@@ -58,10 +59,12 @@ export async function activateSceneEntityAtPoint(
   // Picking waits for a scene query. Discard its reply if the source or graph
   // was replaced, or if the caller no longer permits editing in this view.
   const graph = kclManager.artifactGraph
+  const path = kclManager.path
   const code = kclManager.code
   const isCurrent = () =>
     acceptsInput() &&
     kclManager.artifactGraph === graph &&
+    kclManager.path === path &&
     kclManager.code === code
   const result = await sendQueryEntityTypeWithPointFromSceneClick(
     point,
@@ -118,6 +121,23 @@ export async function activateSceneEntityAtPoint(
       operations: getAllOperations(kclManager.operationsByModule),
     })
     if (!operation) return
+
+    const moduleId = directArtifact.codeRef.range[2]
+    const files = kclManager.fileNames ?? {}
+    const source = files[moduleId]
+    const isActiveFile =
+      source?.type === 'Local' && source.value
+        ? source.value === path
+        : moduleId === 0 &&
+          !Object.values(files).some(
+            (file) => file?.type === 'Local' && file.value === path
+          )
+    if (
+      !isActiveFile ||
+      !('sourceRange' in operation) ||
+      operation.sourceRange[2] !== moduleId
+    )
+      return
 
     const { prepareEditCommand } = await import('@src/lib/kcl/featureTree')
     if (!isCurrent()) return
