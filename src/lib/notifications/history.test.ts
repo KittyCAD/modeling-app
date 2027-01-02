@@ -96,6 +96,17 @@ it('allows an explicit clear to repair unreadable local history', () => {
   expect(createHistory(scope, storage).unread.value).toBe(1)
 })
 
+it.each([
+  [1998, '📁'],
+  [1999, ''],
+])('saves only a complete emoji after %i characters', (length, suffix) => {
+  const storage = memory()
+  const prefix = 'x'.repeat(length)
+  createHistory(scope, storage).add({ ...event, message: prefix + '📁' })
+  const [saved] = createHistory(scope, storage).entries.value
+  expect(saved.message).toBe(prefix + suffix)
+})
+
 it('keeps the latest 100 entries and counts only their unread messages', () => {
   const history = createHistory()
   for (let i = 0; i < 105; i++) history.add({ ...event, id: String(i) })

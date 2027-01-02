@@ -67,11 +67,12 @@ export function createHistory(
       // Another window may have written before its storage event arrived.
       refresh()
       if (entries.peek().some((e) => e.id === event.id)) return
+      // The cutoff can leave a high surrogate without its matching low surrogate.
+      const message = event.message
+        .slice(0, 2000)
+        .replace(/[\uD800-\uDBFF]$/u, '')
       set(
-        [
-          { ...event, message: event.message.slice(0, 2000), read: false },
-          ...entries.peek(),
-        ].slice(0, limit)
+        [{ ...event, message, read: false }, ...entries.peek()].slice(0, limit)
       )
     },
     markRead(id?: string) {
