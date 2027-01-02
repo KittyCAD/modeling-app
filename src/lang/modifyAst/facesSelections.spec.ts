@@ -1,5 +1,10 @@
 import { createLiteral, createLocalName } from '@src/lang/create'
-import { addShell, getFacesExprsFromSelection } from '@src/lang/modifyAst/faces'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
+import {
+  addOffsetPlane,
+  addShell,
+  getFacesExprsFromSelection,
+} from '@src/lang/modifyAst/faces'
 import { modifyAstWithTagsForSelection } from '@src/lang/modifyAst/tagManagement'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { topLevelRange } from '@src/lang/util'
@@ -30,6 +35,31 @@ afterAll(() => {
     route: 'user-requested',
     initiatedBy: 'client',
   })
+})
+
+it('keeps the plane and its leading comment when editing an offset', () => {
+  const code = `@settings(kclVersion = 3.0)
+p = offsetPlane(
+  // base plane
+  XY, offset = 25mm)`
+  const ast = assertParse(code, instance)
+  const result = addOffsetPlane({
+    ast,
+    artifactGraph: new Map(),
+    variables: {},
+    plane: { graphSelections: [], otherSelections: [] },
+    nodeToEdit: createPathToNodeForLastVariable(ast, false),
+    offset: {
+      valueAst: createLiteral(30, instance, 'Mm'),
+      valueText: '30mm',
+      valueCalculated: '30',
+    },
+    wasmInstance: instance,
+  })
+  if (err(result)) throw result
+  expect(recast(result.modifiedAst, instance)).toBe(
+    recast(assertParse(code.replace('25mm', '30mm'), instance), instance)
+  )
 })
 
 // Check generated KCL: cloned faces must use the clone's
