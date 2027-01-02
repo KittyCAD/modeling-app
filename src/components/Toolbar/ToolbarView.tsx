@@ -403,6 +403,7 @@ export function ToolbarView({
                 }
                 splitMenuItems={maybeIconConfig.array.map((itemConfig) => ({
                   id: itemConfig.id,
+                  doc: maybeIconConfig.id === 'booleans' && itemConfig.links[0],
                   label: itemConfig.title,
                   icon: itemConfig.icon,
                   iconColor: itemConfig.iconColor,
