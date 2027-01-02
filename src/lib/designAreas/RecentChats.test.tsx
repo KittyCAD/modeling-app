@@ -426,6 +426,45 @@ it('keeps older history accessible when there are no local chats', () => {
   expect(screen.queryByText('No recent chats')).toBeNull()
 })
 
+it('reports successful pages that add no chats until another chat appears', async () => {
+  render(<RecentChats />)
+  const load = screen.getByRole('button', { name: 'Load older chats' })
+  fireEvent.click(load)
+  expect(
+    await screen.findByText('1 page loaded, no chats added')
+  ).toHaveAttribute('aria-live', 'polite')
+  fireEvent.click(load)
+  expect(
+    await screen.findByText('2 pages loaded, no chats added')
+  ).toBeVisible()
+  act(() => {
+    rows.value = [...chats, { ...chats[0], key: 'b', label: 'Change pitch' }]
+  })
+  expect(screen.getByText('Change pitch')).toBeVisible()
+  expect(screen.queryByText(/no chats added/)).toBeNull()
+})
+
+it('keeps Load older chats focused and ignores extra presses while loading', async () => {
+  render(<RecentChats />)
+  const load = screen.getByRole('button', { name: 'Load older chats' })
+  load.focus()
+  act(() => {
+    history.loading.value = true
+  })
+  expect(load).toHaveFocus()
+  expect(load).toHaveAttribute('aria-disabled', 'true')
+  await act(async () => {
+    fireEvent.click(load)
+  })
+  act(() => {
+    history.loading.value = false
+  })
+  expect(load).toHaveFocus()
+  expect(screen.queryByText(/no chats added/)).toBeNull()
+  fireEvent.click(load)
+  expect(await screen.findByText('1 page loaded, no chats added')).toBeVisible()
+})
+
 it('stops discovery when the retained Chats Area collapses and resumes on reveal', () => {
   const placement = createAreaPlacement()
   const stop = vi.fn()
