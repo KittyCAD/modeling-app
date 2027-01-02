@@ -48,6 +48,7 @@ function setup() {
   })
   const files = {
     stat,
+    rename: vi.fn(),
     readFile: vi.fn(),
     createFile: vi.fn(),
     writeFile: vi.fn(),
@@ -116,4 +117,19 @@ it('passes long names to the filesystem and filters reserved names from listings
     'x.',
   ])
   expect(await resources.list()).toEqual([name, 'com10.txt'])
+})
+
+it('keeps staged replacements inside the captured account', async () => {
+  const { files, resources } = setup()
+  await expect(
+    resources.managed.replace('next.tmp', '../outside')
+  ).rejects.toThrow()
+  expect(files.rename).not.toHaveBeenCalled()
+  await resources.managed.replace('next.tmp', 'installed.toml')
+  const root = '/user/resources/example.notes/zoo.dev/user-id/'
+  expect(files.rename).toHaveBeenCalledWith(
+    root + 'next.tmp',
+    root + 'installed.toml',
+    { overwrite: true }
+  )
 })

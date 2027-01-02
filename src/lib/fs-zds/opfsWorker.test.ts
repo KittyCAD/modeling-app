@@ -171,7 +171,22 @@ test('preserves bytes across partial worker writes and reads', async () => {
         if (!response.ok || !response.data)
           throw new Error('Expected worker bytes')
         expect(Array.from(response.data)).toEqual(Array.from(contents))
-        expect(close).toHaveBeenCalledTimes(2)
+        const bounded = {
+          type: 'read-file',
+          targetPath,
+          maxBytes: contents.byteLength,
+        } as const
+        await expect(send({ id: 3, ...bounded })).resolves.toEqual({
+          id: 3,
+          ok: true,
+          data: response.data,
+        })
+        if (contents.byteLength > 0) {
+          await expect(
+            send({ id: 4, ...bounded, maxBytes: contents.byteLength - 1 })
+          ).resolves.toEqual({ id: 4, ok: false, error: 'EFBIG' })
+        }
+        expect(close).toHaveBeenCalledTimes(contents.byteLength > 0 ? 4 : 3)
       }
     ),
     { numRuns: 40 }

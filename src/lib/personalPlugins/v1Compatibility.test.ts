@@ -1,3 +1,6 @@
+import { runtimeAccess } from '@src/lib/personalPlugins/testCommand'
+import { firstCommand } from '@src/lib/personalPlugins/testCommand'
+import { PluginCallback } from '@src/lib/personalPlugins/runtime'
 import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import hello from '@src/lib/personalPlugins/fixtures/v1/hello.zds.ts?raw'
@@ -20,13 +23,12 @@ it.each([true, false])(
       name: 'V1 Hello',
       description: 'Display a greeting from a personal plugin.',
       apiVersion: 1,
-      permissions: ['ui.notify'],
+      permissions: { kind: 'supported', permissions: ['ui.notify'] },
     })
 
     const notify = vi.fn()
     const runtime = await createPluginRuntime(
-      source,
-      new Set(approved ? ['ui.notify'] : []),
+      runtimeAccess(source, new Set(approved ? ['ui.notify'] : [])),
       notify
     )
     if (runtime instanceof Error) throw runtime
@@ -34,19 +36,16 @@ it.each([true, false])(
       expect(notify).not.toHaveBeenCalled()
       expect(runtime.contributions).toEqual([
         {
-          kind: 'command',
+          contract: 'command@1',
           definition: {
             id: 'say-hello',
             title: 'Say hello',
-            run: { callback: expect.any(Number) },
+            run: expect.any(PluginCallback),
           },
         },
       ])
 
-      const { run } = runtime.contributions[0].definition as {
-        run: { callback: number }
-      }
-      const result = runtime.invoke(run.callback)
+      const result = firstCommand(runtime)()
       if (approved) {
         expect(result).toBeUndefined()
         expect(notify).toHaveBeenCalledExactlyOnceWith(

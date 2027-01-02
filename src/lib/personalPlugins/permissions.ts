@@ -1,0 +1,77 @@
+import type { PluginSource } from '@src/lib/personalPlugins/source'
+
+const supported = ['ui.notify'] as const
+export type PluginPermission = (typeof supported)[number]
+
+export function isPluginPermission(value: unknown): value is PluginPermission {
+  return supported.some((permission) => permission === value)
+}
+
+export type RequestedPermissions =
+  | { kind: 'supported'; permissions: readonly PluginPermission[] }
+  | { kind: 'unsupported'; unsupported: readonly string[] }
+
+// Keep unfamiliar names for the user. A partial list of recognized requests
+// would make an unsupported build look safe to approve.
+export function parsePermissions(
+  names: readonly string[]
+): RequestedPermissions {
+  const permissions: PluginPermission[] = []
+  const unsupported: string[] = []
+  for (const name of new Set(names)) {
+    if (isPluginPermission(name)) permissions.push(name)
+    else unsupported.push(name)
+  }
+  return unsupported.length
+    ? { kind: 'unsupported', unsupported }
+    : { kind: 'supported', permissions }
+}
+
+// Even a previously approved installation may have lost a grant. Bind the
+// sandbox to the intersection of what this build declared and what remains.
+export function pluginAccess(
+  source: PluginSource,
+  grants: ReadonlySet<string>
+) {
+  const request = source.manifest.permissions
+  const allowed = new Set(
+    request.kind === 'supported'
+      ? request.permissions.filter((permission) => grants.has(permission))
+      : []
+  )
+  return {
+    source,
+    allows: (permission: PluginPermission) => allowed.has(permission),
+  }
+}
+
+export type PluginAccess = ReturnType<typeof pluginAccess>
+export interface ApprovedPlugin extends PluginAccess {
+  kind: 'approved'
+  permissions: readonly PluginPermission[]
+}
+export interface PendingApproval {
+  kind: 'requested'
+  source: PluginSource
+  permissions: readonly PluginPermission[]
+  missing: readonly PluginPermission[]
+}
+
+// Sessions can only start the approved case. A pending approval has no way
+// to invoke a host operation, and an unsupported request has no approve action.
+export function reviewPlugin(
+  source: PluginSource,
+  grants: ReadonlySet<string>
+):
+  | ApprovedPlugin
+  | PendingApproval
+  | Extract<RequestedPermissions, { kind: 'unsupported' }> {
+  const request = source.manifest.permissions
+  if (request.kind === 'unsupported') return request
+  const access = pluginAccess(source, grants)
+  const { permissions } = request
+  const missing = permissions.filter((permission) => !access.allows(permission))
+  return missing.length
+    ? { kind: 'requested', source, permissions, missing }
+    : { kind: 'approved', ...access, permissions }
+}
