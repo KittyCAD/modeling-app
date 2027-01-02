@@ -9,6 +9,12 @@ import type { Editor } from '@tiptap/core'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+function findEditor() {
+  return screen.findByTestId<HTMLElement & { editor: Editor }>(
+    'markdown-editor'
+  )
+}
+
 describe('MarkdownEditor', () => {
   it('renders supported Markdown formatting and strips unsafe Markdown links', async () => {
     render(
@@ -55,9 +61,7 @@ describe('MarkdownEditor', () => {
       />
     )
 
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const { editor } = element
     const text = editor.state.doc.textBetween(
       0,
@@ -96,9 +100,7 @@ describe('MarkdownEditor', () => {
         onChange={vi.fn()}
       />
     )
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const { editor } = element
     act(() => {
       editor.commands.setTextSelection({ from: 5, to: 13 })
@@ -113,9 +115,7 @@ describe('MarkdownEditor', () => {
     const { unmount } = render(
       <MarkdownEditor id="description" value="" onChange={onChange} />
     )
-    const element = (await screen.findByTestId(
-      'markdown-editor'
-    )) as HTMLElement & { editor: Editor }
+    const element = await findEditor()
     const markdown = [
       'Inspired by [Kirkland Hall](https://www.vanderbilt.edu/about/history/).',
       '### Engineering Highlights:',
@@ -181,23 +181,106 @@ describe('MarkdownEditor', () => {
     expect(editor).toHaveAttribute('aria-describedby', 'description-error')
   })
 
-  it('uses the toolbar to insert normalized links', async () => {
-    const onChange = vi.fn()
-    Object.defineProperty(window, 'prompt', {
-      configurable: true,
-      value: vi.fn(() => 'zoo.dev/docs'),
+  describe('link dialog', () => {
+    it('applies a URL to the selection without submitting the surrounding form', async () => {
+      const onChange = vi.fn()
+      const onSubmit = vi.fn()
+      const onKeyDown = vi.fn()
+      render(
+        <form onSubmit={onSubmit} onKeyDown={onKeyDown}>
+          <MarkdownEditor
+            id="description"
+            value="My Desk"
+            onChange={onChange}
+          />
+          <button type="submit">Publish</button>
+        </form>
+      )
+      const element = await findEditor()
+      act(() => {
+        element.editor.commands.setTextSelection({ from: 4, to: 8 })
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+      const input = screen.getByRole('textbox', { name: 'Link URL' })
+      expect(screen.getByRole('dialog', { name: 'Edit link' })).toHaveAttribute(
+        'open'
+      )
+      expect(input).toHaveFocus()
+      fireEvent.change(input, { target: { value: 'zoo.dev/docs' } })
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false)
+      expect(onKeyDown).not.toHaveBeenCalled()
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(onChange).toHaveBeenLastCalledWith(
+        'My [Desk](https://zoo.dev/docs)'
+      )
+      await waitFor(() => expect(element).toHaveFocus())
+
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+      // Leave native dialog dismissal to the browser without closing the parent.
+      expect(fireEvent.keyDown(input, { key: 'Escape' })).toBe(true)
+      expect(onKeyDown).not.toHaveBeenCalled()
+      expect(onChange).toHaveBeenCalledTimes(1)
     })
 
-    render(<MarkdownEditor id="description" value="" onChange={onChange} />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Link' }))
-
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalled()
+    it('inserts the normalized URL when the description is empty', () => {
+      const onChange = vi.fn()
+      render(<MarkdownEditor id="description" value="" onChange={onChange} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+      const input = screen.getByRole('textbox', { name: 'Link URL' })
+      fireEvent.change(input, { target: { value: 'zoo.dev/docs' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+      expect(onChange).toHaveBeenLastCalledWith(
+        '[https://zoo.dev/docs](https://zoo.dev/docs)'
+      )
     })
-    expect(onChange.mock.calls.at(-1)?.[0]).toContain(
-      '[https://zoo.dev/docs](https://zoo.dev/docs)'
-    )
+
+    it('lets a custom prompt cancel editing an existing link', () => {
+      const onChange = vi.fn()
+      const promptForLink = vi.fn(() => null)
+      render(
+        <MarkdownEditor
+          id="description"
+          value="[Desk](https://zoo.dev/)"
+          onChange={onChange}
+          promptForLink={promptForLink}
+        />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+      expect(promptForLink).toHaveBeenCalledWith('https://zoo.dev/')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('opens the same URL field from the keymap and can cancel or remove a link', () => {
+      const onChange = vi.fn()
+      const onActionsChange =
+        vi.fn<(actions: MarkdownEditorActions | null) => void>()
+      render(
+        <MarkdownEditor
+          id="description"
+          value="[Desk](https://zoo.dev/)"
+          onChange={onChange}
+          onActionsChange={onActionsChange}
+        />
+      )
+      act(() => {
+        expect(onActionsChange.mock.lastCall?.[0]?.setLink()).toBe(true)
+      })
+      const input = screen.getByRole('textbox', { name: 'Link URL' })
+      expect(input).toHaveValue('https://zoo.dev/')
+      fireEvent.change(input, { target: { value: 'javascript:alert(1)' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByRole('alert')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onChange).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+      expect(input).toHaveValue('https://zoo.dev/')
+      fireEvent.change(input, { target: { value: '' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+      expect(onChange).toHaveBeenLastCalledWith('Desk')
+    })
   })
 
   it('exposes editor actions for external keymap integrations', async () => {

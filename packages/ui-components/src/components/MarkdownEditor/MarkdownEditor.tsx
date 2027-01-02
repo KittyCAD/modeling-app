@@ -3,7 +3,14 @@ import { Link } from '@tiptap/extension-link'
 import { Markdown, MarkdownManager } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
-import { type ReactNode, useCallback, useEffect, useMemo } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import './MarkdownEditor.css'
 
 export type MarkdownEditorFeature =
@@ -252,52 +259,77 @@ export function MarkdownEditor({
     return editor.chain().focus().toggleItalic().run()
   }, [editor, enabledFeatures])
 
-  const setLink = useCallback(() => {
-    if (!editor || !hasLink) {
-      return false
-    }
+  // Electron doesn't implement window.prompt.
+  const showLinkDialog = hasLink && !promptForLink
+  const linkDialog = useRef<HTMLDialogElement>(null)
+  const linkInput = useRef<HTMLInputElement>(null)
+  const [invalidLink, setInvalidLink] = useState(false)
 
-    const currentHref = editor.getAttributes('link').href
-    const rawHref = promptForLink
-      ? promptForLink(typeof currentHref === 'string' ? currentHref : '')
-      : window.prompt(
-          'Link URL',
-          typeof currentHref === 'string' ? currentHref : ''
-        )
+  const applyLink = useCallback(
+    (rawHref: string) => {
+      if (!editor) return false
 
-    if (rawHref === null) {
-      return true
-    }
+      if (!rawHref.trim()) {
+        editor.chain().focus().extendMarkRange('link').unsetLink().run()
+        return true
+      }
 
-    if (!rawHref.trim()) {
-      editor.chain().focus().extendMarkRange('link').unsetLink().run()
-      return true
-    }
+      const safeHref = normalizeLinkHref(rawHref)
+      if (!safeHref) {
+        return false
+      }
 
-    const safeHref = normalizeLinkHref(rawHref)
-    if (!safeHref) {
-      return true
-    }
+      if (editor.state.selection.empty && !editor.isActive('link')) {
+        editor
+          .chain()
+          .focus()
+          .insertContent(`[${safeHref}](${safeHref})`, {
+            contentType: 'markdown',
+          })
+          .run()
+        return true
+      }
 
-    if (editor.state.selection.empty && !editor.isActive('link')) {
       editor
         .chain()
         .focus()
-        .insertContent(`[${safeHref}](${safeHref})`, {
-          contentType: 'markdown',
-        })
+        .extendMarkRange('link')
+        .setLink({ href: safeHref })
         .run()
+      return true
+    },
+    [editor, normalizeLinkHref]
+  )
+
+  const setLink = useCallback(() => {
+    if (!editor || !hasLink) return false
+
+    const { href } = editor.getAttributes('link')
+    const currentHref = typeof href === 'string' ? href : ''
+    if (linkDialog.current && linkInput.current) {
+      setInvalidLink(false)
+      linkInput.current.value = currentHref
+      linkDialog.current.showModal()
+      linkInput.current.focus()
+      linkInput.current.select()
       return true
     }
 
-    editor
-      .chain()
-      .focus()
-      .extendMarkRange('link')
-      .setLink({ href: safeHref })
-      .run()
+    const rawHref = promptForLink?.(currentHref) ?? null
+    if (rawHref !== null) applyLink(rawHref)
     return true
-  }, [editor, hasLink, normalizeLinkHref, promptForLink])
+  }, [editor, hasLink, promptForLink, applyLink])
+
+  function submitLink() {
+    const input = linkInput.current
+    if (!input) return
+    if (applyLink(input.value)) {
+      linkDialog.current?.close()
+    } else {
+      setInvalidLink(true)
+      input.focus()
+    }
+  }
 
   const toggleBulletList = useCallback(() => {
     if (!editor || !enabledFeatures.has('bulletList')) {
@@ -453,6 +485,54 @@ export function MarkdownEditor({
           </EditorToolbarButton>
         )}
       </div>
+      {showLinkDialog && (
+        <dialog
+          ref={linkDialog}
+          aria-label="Edit link"
+          className="m-auto w-96 max-w-[90vw] rounded-xl border b-4 bg-default p-4 text-sm text-default shadow-lg backdrop:bg-black/25"
+          onClose={() => editor?.commands.focus()}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') event.stopPropagation()
+          }}
+        >
+          <label className="block font-medium">
+            Link URL
+            <input
+              ref={linkInput}
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={invalidLink}
+              className="mt-2 block w-full rounded border b-4 bg-2 px-2 py-1.5 font-normal focus:outline-primary"
+              onChange={() => setInvalidLink(false)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  submitLink()
+                }
+              }}
+            />
+          </label>
+          {invalidLink && <p role="alert">Enter a valid link URL.</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              className="rounded border b-4 px-3 py-1.5 focus-visible:outline-primary"
+              onClick={() => linkDialog.current?.close()}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="rounded bg-5 px-3 py-1.5 text-5 hover:bg-5/90 focus-visible:outline-primary"
+              onClick={submitLink}
+            >
+              Apply
+            </button>
+          </div>
+        </dialog>
+      )}
       <div className="relative">
         {editor?.isEmpty && placeholder && (
           <div className="pointer-events-none absolute left-2.5 top-2 text-sm text-chalkboard-60 dark:text-chalkboard-40">
