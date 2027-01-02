@@ -746,6 +746,7 @@ async fn inner_pattern_linear_2d(
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Vec<Sketch>, KclError> {
+    pattern_check_instances(instances, args.source_range)?;
     let [x, y] = point_to_mm(axis);
     let axis_len = f64::sqrt(x * x + y * y);
     let normalized_axis = kcmc::shared::Point2d::from([x / axis_len, y / axis_len]);
@@ -823,6 +824,7 @@ async fn inner_pattern_linear_3d<T: GeometryTrait<Set = Vec<T>>>(
     exec_state: &mut ExecState,
     args: Args,
 ) -> Result<Vec<T>, KclError> {
+    pattern_check_instances(instances, args.source_range)?;
     let [x, y, z] = point_3d_to_mm(axis);
     let axis_len = f64::sqrt(x * x + y * y + z * z);
     let normalized_axis = kcmc::shared::Point3d::from([x / axis_len, y / axis_len, z / axis_len]);
@@ -1460,6 +1462,34 @@ patterned = patternLinear2d({input}, instances = 2, distance = 20mm, axis = X)
             "unexpected regions-only issue: {:#?}",
             outcome.issues
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pattern_linear_requires_at_least_one_instance() {
+        for (pattern, input) in [
+            ("patternLinear2d", "profile"),
+            ("patternLinear3d", "extrude(profile, length = 5mm)"),
+        ] {
+            let code = |instances| {
+                format!(
+                    r#"@settings(kclVersion = "3.0")
+sk = sketch(on = XY) {{
+  c = circle(start = [6mm, 0mm], center = [5mm, 0mm])
+}}
+profile = region(segments = [sk.c])
+input = {input}
+patterned = {pattern}(input, instances = {instances}, distance = 3mm, axis = X)
+"#
+                )
+            };
+
+            let error = run_mock(&code(0)).await.unwrap_err();
+            assert!(matches!(error.error, KclError::Semantic { .. }));
+            assert_eq!(error.error.message(), MUST_HAVE_ONE_INSTANCE);
+
+            let outcome = run_mock(&code(1)).await.unwrap();
+            assert_eq!(outcome.variables["patterned"], outcome.variables["input"]);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
