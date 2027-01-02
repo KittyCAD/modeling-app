@@ -19,10 +19,10 @@
   },
   "types": "dist/index.d.ts",
   "dependencies": {
-    "@codemirror/language": "^6.12.4",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.5.4",
-    "@lezer/highlight": "^1.2.4",
-    "typescript": "7.0.2"
+    "@lezer/highlight": "^1.2.5",
+    "typescript": "7.1.2"
   },
   "devDependencies": {
     "@lezer/generator": "^1.8.1",
