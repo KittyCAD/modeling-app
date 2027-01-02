@@ -548,7 +548,13 @@ impl EngineManager {
         source_range: SourceRange,
         cmd: &ModelingCmd,
     ) -> Result<(), crate::errors::KclError> {
-        self.validate_session(batch_context, source_range)?;
+        // A retry can reuse an import's ID. Discard its previous reply before
+        // a waiter can mistake it for the result of this execution.
+        {
+            let mut responses = self.responses.responses.write().await;
+            self.validate_session(batch_context, source_range)?;
+            responses.shift_remove(&id);
+        }
         // Add the command ID to the list of async commands.
         {
             let mut ids = self.ids_of_async_commands.write().await;
@@ -1287,6 +1293,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(requests.read().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn reused_async_command_id_waits_for_its_own_response() {
+        let SessionEngine { engine, requests, .. } = session_engine();
+        let batch = EngineBatchContext::for_session(engine.session_identity());
+        let cmd = kcmc::ModelingCmd::from(kcmc::each_cmd::EndExecution::default());
+        let id = Uuid::new_v4();
+        let range = SourceRange::default();
+        engine.send_modeling_cmd(&batch, id, range, &cmd).await.unwrap();
+
+        // Hold the mock transport before it can replace the first response.
+        let gate = requests.write().await;
+        let retry = engine.async_modeling_cmd(&batch, id, range, &cmd);
+        tokio::pin!(retry);
+        assert!(futures::poll!(&mut retry).is_pending());
+        let reply = engine.ensure_async_command_completed(&batch, id, Some(range));
+        tokio::pin!(reply);
+        assert!(futures::poll!(&mut reply).is_pending());
+
+        drop(gate);
+        retry.await.unwrap();
+        reply.await.unwrap();
     }
 
     #[tokio::test]
