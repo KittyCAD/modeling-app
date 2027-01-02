@@ -4,9 +4,11 @@ import type {
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { KclManager } from '@src/lang/KclManager'
-import { executeAstMock } from '@src/lang/executeAstMock'
 import { programUsesKclV3 } from '@src/lang/kclLanguageVersion'
-import { updateModelingState } from '@src/lang/modelingWorkflows'
+import {
+  mockExecAstAndReportErrors,
+  updateModelingState,
+} from '@src/lang/modelingWorkflows'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
 import { rewireAfterDelete } from '@src/lang/modifyAst/rewire'
 import { getNodeFromPath, resolveToCodeRef } from '@src/lang/queryAst'
@@ -136,13 +138,11 @@ export async function deleteSelectionPromise({
     return new Error(deletionErrorMessage)
   }
 
-  const rewiredExecute = await executeAstMock({
-    ast: rewiredAst,
-    rustContext: systemDeps.rustContext,
-  })
-  if (rewiredExecute.errors.length) {
-    return new Error(deletionErrorMessage)
-  }
+  const error = await mockExecAstAndReportErrors(
+    rewiredAst,
+    systemDeps.rustContext
+  )
+  if (error) return new Error(deletionErrorMessage)
 
   await updateModelingState(
     rewiredAst,
@@ -150,6 +150,7 @@ export async function deleteSelectionPromise({
     systemDeps.kclManager,
     {
       isDeleting: true,
+      skipErrorsOnMockExecution: true,
     }
   )
   clearSelectionAfterDelete(systemDeps.kclManager)

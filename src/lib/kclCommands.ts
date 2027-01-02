@@ -509,11 +509,11 @@ export function editParameterCommand(
       // Mutate the variable's value
       variableNode.node.init = value.valueAst
 
-      updateModelingState(
+      return updateModelingState(
         newAst,
         EXECUTION_TYPE_REAL,
         commandProps.kclManager
-      ).catch(reportRejection)
+      )
     }),
   }
 }
