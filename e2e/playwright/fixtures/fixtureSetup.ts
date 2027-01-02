@@ -367,6 +367,15 @@ export class ElectronZoo {
         : {}),
     }
 
+    const { GITHUB_ACTIONS, OS_NAME, RUNNER_TEMP } = process.env
+    const ubuntu = process.platform === 'linux' && OS_NAME === 'ubuntu'
+    if (!this.electron && ubuntu && GITHUB_ACTIONS === 'true') {
+      if (!RUNNER_TEMP || !path.isAbsolute(RUNNER_TEMP)) {
+        throw new Error('Expected an absolute RUNNER_TEMP')
+      }
+      const dir = fs.mkdtempSync(path.join(RUNNER_TEMP, 'zds-'))
+      Object.assign(options.env, { XDG_CONFIG_HOME: dir })
+    }
     // Do this once and then reuse window on subsequent calls.
     if (!this.electron) {
       this.launching = electron.launch(options)
