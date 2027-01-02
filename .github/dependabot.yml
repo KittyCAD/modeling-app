@@ -525,6 +525,58 @@ updates:
     - '*zoo*'
     - '*kittycad*'
 - package-ecosystem: npm
+  directory: /packages/zds-plugin
+  schedule:
+    interval: weekly
+    day: saturday
+    timezone: America/Los_Angeles
+  open-pull-requests-limit: 5
+  groups:
+    security:
+      applies-to: security-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    patch:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - patch
+    minor:
+      applies-to: version-updates
+      exclude-patterns:
+      - ezpz
+      - kcl*
+      - kittycad*
+      update-types:
+      - minor
+      - patch
+    kcl:
+      applies-to: version-updates
+      patterns:
+      - ezpz
+      - kcl*
+    wasm-bindgen:
+      applies-to: version-updates
+      patterns:
+      - js-sys
+      - wasm-bindgen*
+      - web-sys
+  cooldown:
+    default-days: 7
+    exclude:
+    - ezpz
+    - '*kcl*'
+    - '*zoo*'
+    - '*kittycad*'
+- package-ecosystem: npm
   directory: /public/fonts/source-code-pro
   schedule:
     interval: weekly
