@@ -1,7 +1,10 @@
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import { createStagedProject } from '@src/lib/fileSystem/createStagedProject'
 import { getRelativePathIfContained } from '@src/lib/paths'
-import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import {
+  MAX_PROJECT_NAME_LENGTH,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import {
   getProjectDirectoryNameFromTitle,
@@ -81,10 +84,16 @@ export async function duplicateProjectInDirectory({
 }): Promise<DuplicateProjectResult> {
   const projectTitle = requestedProjectTitle.trim() || source.displayName
   const requestedCopyTitle = `${projectTitle}-copy`
-  const requestedCopyName = getProjectDirectoryNameFromTitle(
+  const rawCopyName = getProjectDirectoryNameFromTitle(
     requestedCopyTitle,
     `${source.directoryName}-copy`
   )
+  const requestedCopyName =
+    rawCopyName.length > MAX_PROJECT_NAME_LENGTH
+      ? rawCopyName
+          .slice(0, MAX_PROJECT_NAME_LENGTH - '-copy'.length)
+          .replace(/-$/, '') + '-copy'
+      : rawCopyName
   const name = getUniqueProjectNameFromExistingNames(
     requestedCopyName,
     await fileOperations.readDirectory(projectDirectoryPath)

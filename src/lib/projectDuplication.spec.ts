@@ -1,3 +1,5 @@
+import { MAX_PROJECT_NAME_LENGTH } from '@src/lib/constants'
+import { getProjectInfo } from '@src/lib/desktop'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -5,6 +7,7 @@ import {
   type DuplicateProjectResult,
   duplicateProjectInDirectory,
 } from '@src/lib/projectDuplication'
+import { cloneProjectIntoLocalDirectory } from '@src/lib/projectLibraries/operations'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { buildTheWorldNode } from '@src/unitTestUtils'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -23,10 +26,12 @@ beforeAll(async () => {
 
 async function makeProject({
   directoryName = 'source-project',
+  title = 'Source project',
   mainKcl = 'disk = true',
-  projectToml = 'title = "Source project"\ndefault_file = "main.kcl"\n',
+  projectToml = `title = "${title}"\ndefault_file = "main.kcl"\n`,
 }: {
   directoryName?: string
+  title?: string
   mainKcl?: string
   projectToml?: string
 } = {}) {
@@ -46,6 +51,7 @@ async function makeProject({
 
   return {
     directoryName,
+    title,
     projectDirectoryPath,
     sourcePath,
   }
@@ -53,6 +59,7 @@ async function makeProject({
 
 async function duplicateSourceProject({
   directoryName,
+  title,
   projectDirectoryPath,
   sourcePath,
   currentFilePath,
@@ -65,11 +72,11 @@ async function duplicateSourceProject({
     fileOperations: testFileOperations,
     source: {
       directoryName,
-      displayName: 'Source project',
+      displayName: title,
       path: sourcePath,
     },
     projectDirectoryPath,
-    requestedProjectTitle: 'Source project',
+    requestedProjectTitle: title,
     currentFilePath,
     currentFileContents,
     wasmInstance,
@@ -83,7 +90,7 @@ async function readText(path: string) {
   return await readTextFile(fsZds, path)
 }
 
-describe('duplicateProjectInDirectory', () => {
+describe('local project duplication', () => {
   afterEach(async () => {
     await Promise.all(
       createdProjectPaths.map((projectPath) =>
@@ -92,6 +99,41 @@ describe('duplicateProjectInDirectory', () => {
     )
     createdProjectPaths.length = 0
   })
+
+  it.each([
+    { length: 254, library: 'same', stemLength: 235, suffix: '-copy' },
+    { length: 254, library: 'other', stemLength: 240, suffix: '' },
+    { length: 240, library: 'same', stemLength: 240, suffix: '-1' },
+  ])(
+    'clones a $length-character folder into the $library library',
+    async ({ length, library, stemLength, suffix }) => {
+      const source = await makeProject({ directoryName: 'a'.repeat(length) })
+      const destination =
+        library === 'same'
+          ? source.projectDirectoryPath + fsZds.sep
+          : fsZds.join(source.projectDirectoryPath, 'other')
+      await fsZds.mkdir(destination, { recursive: true })
+      const { localProjectPath } = await cloneProjectIntoLocalDirectory({
+        fileOperations: testFileOperations,
+        projectDirectoryPath: destination,
+        sourceProjectPath: source.sourcePath,
+        sourceProjectName: source.directoryName,
+        requestedProjectTitle: source.title,
+        wasmInstancePromise: wasmInstance,
+      })
+      const copy = await getProjectInfo(
+        testFileOperations,
+        localProjectPath,
+        wasmInstance
+      )
+      expect(copy.title).toBe(source.title + suffix)
+      expect(copy.name).toBe('a'.repeat(stemLength) + suffix)
+      await expect(readText(copy.default_file)).resolves.toBe('disk = true')
+      await expect(
+        readText(fsZds.join(source.sourcePath, 'main.kcl'))
+      ).resolves.toBe('disk = true')
+    }
+  )
 
   it('copies current editor contents without overwriting the source file', async () => {
     const project = await makeProject({
@@ -116,6 +158,21 @@ describe('duplicateProjectInDirectory', () => {
     await expect(
       readText(fsZds.join(project.sourcePath, 'main.kcl'))
     ).resolves.toBe('disk = true')
+  })
+
+  it('shortens only the folder name when duplicating a long title twice', async () => {
+    const title = 'A'.repeat(251)
+    const project = await makeProject({ title })
+    const stem = 'a'.repeat(MAX_PROJECT_NAME_LENGTH - '-copy'.length)
+
+    for (const suffix of ['-copy', '-copy-1']) {
+      const { result, targetPath } = await duplicateSourceProject(project)
+      expect(result.name).toBe(stem + suffix)
+      expect(result.title).toBe(title + suffix)
+      await expect(
+        readText(fsZds.join(targetPath, 'project.toml'))
+      ).resolves.toContain(`title = "${title}${suffix}"`)
+    }
   })
 
   it('keeps duplicated project metadata even when project.toml is the active file', async () => {
