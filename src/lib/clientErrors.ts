@@ -41,6 +41,7 @@ export enum ClientErrorCode {
   UnsupportedBrowserFeature = 'unsupported_browser_feature',
   UserFeaturesFetchError = 'user_features_fetch_error',
   ZookeeperActorError = 'zookeeper_actor_error',
+  ZookeeperResumeSent = 'zookeeper_resume_sent',
   ZookeeperSetupError = 'zookeeper_setup_error',
   ZookeeperWebsocketBinaryDecodeError = 'zookeeper_websocket_binary_decode_error',
   ZookeeperWebsocketJsonParseError = 'zookeeper_websocket_json_parse_error',

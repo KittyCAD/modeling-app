@@ -304,6 +304,8 @@ function isNonRetryableSetupFailure(event: unknown): boolean {
   )
 }
 
+export type ZookeeperResumeOrigin = 'automatic' | 'manual'
+
 export type ZookeeperManagerEvents =
   | {
       type: ZookeeperManagerTransitions.AuthTokenChanged
@@ -345,6 +347,7 @@ export type ZookeeperManagerEvents =
     } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
+      resume?: { origin: ZookeeperResumeOrigin; controllerId: string }
       projectId?: string
       projectName: string
       projectFiles: FileMeta[]
@@ -599,6 +602,8 @@ export const zookeeperDefaultContext = (args: {
   modeOptions: undefined,
 })
 
+// Shared across controller recreations until this window reloads.
+const appInstanceId = uuidv4()
 const ZOOKEEPER_DISCONNECT_LOG_PREFIX = '[zookeeper-disconnect]'
 
 function logZookeeperDisconnect(message: string, metadata?: unknown) {
@@ -2403,6 +2408,22 @@ export const zookeeperManagerMachine = setup({
       }
       context.ws.send(JSON.stringify(requestContinue))
       context.ws.send(encodedRequest)
+
+      if (event.resume && context.ws.readyState === WebSocket.OPEN) {
+        void reportClientError({
+          code: ClientErrorCode.ZookeeperResumeSent,
+          message: 'Zookeeper resume sent',
+          extra: {
+            conversation_id: context.conversationId,
+            correlation_id: requestProjectContext.correlation_id,
+            app_instance_id: appInstanceId,
+            controller_id: event.resume.controllerId,
+            resume_origin: event.resume.origin,
+          },
+        }).catch((error: unknown) => {
+          console.warn('Failed to report Zookeeper resume', error)
+        })
+      }
 
       return {
         awaitingResponse: true,

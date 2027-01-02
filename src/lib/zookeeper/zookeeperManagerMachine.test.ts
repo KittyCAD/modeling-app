@@ -2064,8 +2064,9 @@ describe('zookeeperManagerMachine', () => {
 
   describe('ContinueCheck', () => {
     it('sends continue requests after rejecting oversized project context', async () => {
-      stubClientErrorFetch()
+      const { reports } = stubClientErrorFetch()
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
+      ws.readyState = WebSocket.OPEN
       const send = vi.fn()
       ws.send = send
       const interruptedConversation: Conversation = {
@@ -2108,6 +2109,7 @@ describe('zookeeperManagerMachine', () => {
             SetupActorInput
           >(async () => ({
             ws,
+            conversationId: 'conversation-id',
             conversation: interruptedConversation,
           })),
         },
@@ -2131,6 +2133,7 @@ describe('zookeeperManagerMachine', () => {
 
       const event = {
         type: ZookeeperManagerStates.ContinueCheck,
+        resume: { origin: 'automatic', controllerId: 'controller-id' },
         projectName: 'zoo-project',
         projectFiles,
         activeFile: 'newFile.kcl',
@@ -2154,6 +2157,9 @@ describe('zookeeperManagerMachine', () => {
       )
       expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
       expect(send).not.toHaveBeenCalled()
+      const resumeReports = () =>
+        reports.filter((report) => report.code === 'zookeeper_resume_sent')
+      expect(resumeReports()).toHaveLength(0)
       encode.mockRestore()
       actor.send(event)
 
@@ -2170,7 +2176,8 @@ describe('zookeeperManagerMachine', () => {
         type: 'system',
         command: 'continue',
       })
-      expect(msgpack.decode(send.mock.calls[1][0])).toStrictEqual({
+      const projectContext = msgpack.decode(send.mock.calls[1][0])
+      expect(projectContext).toStrictEqual({
         type: 'project_context',
         correlation_id: expect.stringMatching(
           /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -2182,6 +2189,18 @@ describe('zookeeperManagerMachine', () => {
           'notes.txt': Array.from(new TextEncoder().encode('notes')),
         },
         active_file: 'newFile.kcl',
+      })
+
+      await vi.waitFor(() => expect(resumeReports()).toHaveLength(1))
+      const resume = JSON.parse(resumeReports()[0].stack ?? '{}')
+      expect(resume).toMatchObject({
+        conversation_id: 'conversation-id',
+        app_instance_id: expect.any(String),
+        controller_id: 'controller-id',
+        resume_origin: 'automatic',
+      })
+      expect(projectContext).toMatchObject({
+        correlation_id: resume.correlation_id,
       })
 
       actor.stop()
