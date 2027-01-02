@@ -1,3 +1,4 @@
+import { StateEffect } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import { KclManager } from '@src/lang/KclManager'
 import { File, type ZDSProject } from '@src/lib/projectSession'
@@ -9,6 +10,7 @@ import {
   mergeZookeeperEditPatches,
   type ZookeeperEditPatch,
   zookeeperEditPatchHistoryEvent,
+  zookeeperHistoryExtension,
 } from '@src/lib/zookeeper/editorPlugin'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -1557,6 +1559,12 @@ async function createProjectHarness(files: Record<string, string>) {
   const openedProject = await app.openProject(project)
   const kclManager = await openedProject.openEditor(
     fsZds.join(projectPath, 'main.kcl')
+  )
+  // Only this legacy harness still uses the patch listener after cutover.
+  // Install its undo effects here now that KclManager no longer supplies them.
+  kclManager.globalHistoryView.dispatch(
+    { effects: StateEffect.appendConfig.of(zookeeperHistoryExtension()) },
+    { shouldForwardToLocalHistory: false }
   )
   historyDisposers.push(
     buildZookeeperHistoryExtension({

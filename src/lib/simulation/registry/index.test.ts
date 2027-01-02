@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest'
 import { Registry, provide, slot } from 'plankton'
 import { signal } from '@preact/signals-core'
-import simulation from '@src/lib/simulation/registry/contribution'
+import simulation from '@src/lib/simulation/registry'
 import { liveActivitiesFacet } from '@src/lib/activity/registry/contract'
 import {
   authService,

@@ -3,7 +3,6 @@ import { executorsService } from '@src/lib/executors/registry/contract'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -20,7 +19,6 @@ import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
-import { zookeeperEditPatchHistoryEvent } from '@src/lib/zookeeper/editorPlugin'
 import type { UserFeaturesContext } from '@src/machines/userFeaturesMachine'
 import { UserFeaturesState } from '@src/machines/userFeaturesMachine'
 import {
@@ -160,15 +158,6 @@ async function writeText(path: string, contents: string) {
     recursive: true,
   })
   await fsZds.writeFile(path, new TextEncoder().encode(contents))
-}
-async function waitForHistoryIdle(kclManager: KclManager) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (!kclManager.historyOperationInProgress.value) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  }
-  throw new Error('History operation did not settle')
 }
 function createAppForTest(
   provided: Parameters<typeof App.fromProvided>[0] = {}
@@ -1145,83 +1134,6 @@ describe('project system', () => {
       expect(app.registry.required(plugin.service).active.value).toBe(true)
     } finally {
       await app.dispose()
-    }
-  })
-  it('refreshes project folders after Zookeeper undo and redo changes the file set', async () => {
-    const libraryPath = `/tmp/app-zookeeper-folder-refresh-${crypto.randomUUID()}`
-    const projectPath = fsZds.join(libraryPath, 'project')
-    const mainPath = fsZds.join(projectPath, 'main.kcl')
-    const createdPath = fsZds.join(projectPath, 'created.kcl')
-    const app = createAppForTest()
-    try {
-      await writeText(mainPath, 'main = true\n')
-      const project: Project = createProjectForTest(projectPath, {
-        name: fsZds.basename(projectPath),
-        default_file: mainPath,
-        kcl_file_count: 1,
-        libraryPath,
-        children: [
-          {
-            name: 'main.kcl',
-            path: mainPath,
-            children: null,
-          },
-        ],
-      })
-      const openedProject = await app.openProject(project)
-      const kclManager = await openedProject.openEditor(mainPath)
-      await Promise.resolve()
-      await writeText(createdPath, 'created = true\n')
-      kclManager.addGlobalHistoryEvent(
-        zookeeperEditPatchHistoryEvent({
-          projectPath,
-          activeFilePath: mainPath,
-          patch: {
-            run_id: 'create-file-refresh',
-            changed_files: [
-              {
-                path: 'created.kcl',
-                status: 'created',
-                contents: 'created = true\n',
-              },
-            ],
-          },
-        })
-      )
-      await app.projectLibraries.refreshProjects()
-      expect(
-        openedProject.projectIORefSignal.value.children?.map(
-          (file) => file.path
-        )
-      ).toContain(createdPath)
-      kclManager.undo()
-      await waitForHistoryIdle(kclManager)
-      await expect
-        .poll(() =>
-          openedProject.projectIORefSignal.value.children?.map(
-            (file) => file.path
-          )
-        )
-        .not.toContain(createdPath)
-      await expect(fsZds.readFile(createdPath, 'utf8')).rejects.toThrow()
-      kclManager.redo()
-      await waitForHistoryIdle(kclManager)
-      await expect
-        .poll(() =>
-          openedProject.projectIORefSignal.value.children?.map(
-            (file) => file.path
-          )
-        )
-        .toContain(createdPath)
-      await expect(fsZds.readFile(createdPath, 'utf8')).resolves.toBe(
-        'created = true\n'
-      )
-    } finally {
-      await app.dispose()
-      await fsZds.rm(libraryPath, {
-        recursive: true,
-        force: true,
-      })
     }
   })
   it('rebuilds cloud dependencies before executing and preserves cloud identity on folder refresh', async () => {

@@ -10,7 +10,7 @@ import {
   workspaceVisibility,
   workspaceVisibilityService,
 } from '@src/lib/workspaces/registry/visibility'
-import zookeeper from '@src/lib/zookeeper/registry'
+import zookeeper from '@src/lib/zookeeper/registry/legacy'
 import {
   isDictating,
   discardDictation,

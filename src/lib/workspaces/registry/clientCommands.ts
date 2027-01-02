@@ -1,6 +1,7 @@
+import { getRelativePathIfContained } from '@src/lib/paths'
 import { batch, type ReadonlySignal } from '@preact/signals-core'
 import { provide } from 'plankton'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
+import { projectClientCommandsService } from '@src/lib/clientCommands/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type {
   ActiveWorkspace,
@@ -14,7 +15,7 @@ import {
   type ClientCommandDefinition,
   type ApplicationAutomation,
   type ClientRequest,
-} from '@src/lib/zookeeper/clientCommands'
+} from '@src/lib/clientCommands/transport'
 import {
   emptyId,
   layoutSchema,
@@ -82,11 +83,36 @@ export function workspaceCommandProvider(
         selection: tabs.selection,
         context: (selection) => {
           if (!isCurrent()) return
+          function activeEditor() {
+            const tab = tabs.items
+              .peek()
+              .find((item) => item.id === selection.tabId)
+            if (
+              !tab ||
+              tab.scope === 'global' ||
+              tab.opening !== opening ||
+              !tab.file
+            )
+              return
+            const root = opening.project.peek().contents.path
+            return getEditors()
+              ?.areaGroupsForProject(opening)
+              .find((group) => {
+                const src = group.editor.src.peek()
+                return (
+                  src &&
+                  getRelativePathIfContained(root, src)?.replaceAll(
+                    '\\',
+                    '/'
+                  ) === tab.file
+                )
+              })
+          }
           const context = workspaceCommandAreas({
             tabs,
             selection,
             opening,
-            group: activeGroup(),
+            group: activeGroup?.() ?? activeEditor(),
             editors: getEditors(),
             areas: areas.peek(),
           })
@@ -325,6 +351,8 @@ export function createWorkspaceCommands(deps: {
     const context = currentContext()
     if (!context || (automation && !automation.isCurrent()))
       return new ClientCommandError('This project is no longer active.')
+    // Capture the originating turn before any asynchronous Workspace change.
+    const record = automation?.record.bind(automation)
     const { tab, library, choices, current, options } = context
     const active = current.arrangement
     const preferences = workspacePreferences(
@@ -476,7 +504,7 @@ export function createWorkspaceCommands(deps: {
       const isActive = () =>
         selection.value?.arrangement === active &&
         currentContext()?.tab.id === tab.id
-      automation?.record({
+      record?.({
         label,
         canUndo: () => isActive() && entry.canUndo(),
         undo: () => isActive() && entry.undo(),
@@ -554,7 +582,7 @@ export function createWorkspaceCommands(deps: {
         automation.acceptTab()
         workspacePreferences(entry.arrangement, automation.conversation())
         changed(true)
-        automation.record({
+        record?.({
           label: 'Switched to ' + selected.label,
           canUndo: () => entry.canUndo() && currentContext()?.tab.id === tab.id,
           undo: () => currentContext()?.tab.id === tab.id && entry.undo(),
@@ -572,7 +600,7 @@ export function createWorkspaceCommands(deps: {
       if (!deps.confirm('Delete personal Workspace “' + own.label + '”?'))
         return new ClientCommandError('Deletion cancelled.')
       library.update(library.definitions.filter((item) => item.id !== own.id))
-      automation?.record({ label: 'Deleted personal Workspace ' + own.label })
+      record?.({ label: 'Deleted personal Workspace ' + own.label })
       return { deleted: own.id }
     }
     const scope = args.scope ?? own?.defaultScope ?? tab.scope
@@ -659,7 +687,7 @@ export function createWorkspaceCommands(deps: {
         return new ClientCommandError(
           'Could not save the Workspace to this Project.'
         )
-      automation?.record({ label: 'Saved ' + name + ' to the project' })
+      record?.({ label: 'Saved ' + name + ' to the project' })
       return { shared: id }
     }
     if (
@@ -672,7 +700,7 @@ export function createWorkspaceCommands(deps: {
     const updated = saveWorkspace(library.definitions, item, library.presets)
     if (updated instanceof Error) return new ClientCommandError(updated.message)
     library.update(updated)
-    automation?.record({ label: (own ? 'Updated ' : 'Created ') + name })
+    record?.({ label: (own ? 'Updated ' : 'Created ') + name })
     return { id: item.id, name }
   }
   const transport = createClientCommands(

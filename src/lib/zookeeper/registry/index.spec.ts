@@ -89,7 +89,7 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
 
 describe('Zookeeper extension', () => {
   it('shows the project drawer when the layout names it, even with the pane closed', async () => {
-    const { default: zookeeper } = await import('.')
+    const { default: zookeeper } = await import('./legacy')
     await using registry = new Registry()
     await registry.configure([zookeeper])
 
@@ -134,7 +134,7 @@ describe('Zookeeper extension', () => {
   })
 
   it('contributes the running indicator and keeps header credits visible with the pane closed', async () => {
-    const { default: zookeeper } = await import('.')
+    const { default: zookeeper } = await import('./legacy')
     const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     await using registry = new Registry()
     await registry.configure([
@@ -177,7 +177,7 @@ describe('Zookeeper extension', () => {
   })
 
   it('displays the balance without owning billing refreshes', async () => {
-    const { default: zookeeper } = await import('.')
+    const { default: zookeeper } = await import('./legacy')
     const registry = new Registry()
     const send = vi.fn()
     const context = signal({ ...BILLING_CONTEXT_DEFAULTS, balance: 18 })
@@ -200,7 +200,7 @@ describe('Zookeeper extension', () => {
   })
 
   it('provides Home and project chat without a plugin toggle', async () => {
-    const { default: zookeeper } = await import('.')
+    const { default: zookeeper } = await import('./legacy')
     await using registry = new Registry()
     await registry.configure([zookeeper])
     expect(registry.get(plugins).map(({ id }) => id)).not.toContain('zookeeper')

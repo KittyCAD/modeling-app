@@ -1,5 +1,3 @@
-import { stepConversionService } from '@src/lib/zookeeper/registry/contract'
-import type { Conversion } from '@src/lib/zookeeper/stepConversion'
 import { TestNavigation } from '@src/test-setup/navigation'
 import {
   workspaceDefinitionsFacet,
@@ -56,7 +54,6 @@ const tabStore = {
     requestId: 'request',
   }),
 }
-const convert = vi.fn<(target: Conversion) => void>()
 const workspaceTabs = vi.fn()
 const send = vi.fn()
 const destinations = ['manufacture', 'api', 'account'].map((id) => ({
@@ -155,7 +152,6 @@ vi.mock('@src/lib/boot', () => ({
                   : [],
       }),
       optional: (service: unknown) => {
-        if (service === stepConversionService) return { convert }
         if (service === homeProjectActionsService) return actions
         if (service === workspaceTabsService) return workspaceTabs()
         if (service === routerService)
@@ -196,7 +192,6 @@ afterEach(() => {
   actions.canOpen.mockReset()
   actions.canDuplicateToLibrary.mockReset()
   send.mockClear()
-  convert.mockClear()
   tabStore.openProject.mockReset()
   tabStore.openLibraries.mockClear()
   workspaceTabs.mockReset()
@@ -396,22 +391,8 @@ it('opens project actions on right-click without selecting or opening the projec
   )
   fireEvent.contextMenu(screen.getByRole('button', { name: /Bearing/ }))
   expect(
-    await screen.findByRole('menuitem', { name: 'Convert to KCL' })
+    await screen.findByRole('menuitem', { name: 'Rename Project' })
   ).toBeEnabled()
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Convert to KCL' }))
-  expect(convert).toHaveBeenCalledOnce()
-  const [target] = convert.mock.calls[0]
-  expect(target.isCurrent()).toBe(true)
-  const original = entries[0]
-  try {
-    entries[0] = { ...original, readWriteAccess: false }
-    expect(target.isCurrent()).toBe(false)
-    expect(
-      await target.start('Reconstruct', new File(['data'], 'bearing.step'))
-    ).toBe(false)
-  } finally {
-    entries[0] = original
-  }
   expect(tabStore.openProject).not.toHaveBeenCalled()
 })
 
@@ -426,12 +407,7 @@ it('opens the selected project in its library from the actions menu', async () =
   await user.click(projectActionsMenu())
   expect(
     screen.getAllByRole('menuitem').map((item) => item.textContent)
-  ).toEqual([
-    'Convert to KCL',
-    'Rename Project',
-    'Manage in Libraries...',
-    'Delete Project',
-  ])
+  ).toEqual(['Rename Project', 'Manage in Libraries...', 'Delete Project'])
   await user.click(
     screen.getByRole('menuitem', { name: 'Manage in Libraries...' })
   )

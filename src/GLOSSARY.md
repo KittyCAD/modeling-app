@@ -315,3 +315,51 @@ A visual indication of geometry/source correspondence that leaves the receiving 
 ## Selection bridge
 
 A connection between editor views through which an adapter can explain selections or offer compatible command input. Each view retains its own selection; the adapter determines the meaning of the relationship between them.
+
+## Activity
+
+An update about work in Design Studio. The same activity can appear in a conversation and in the Activity Area.
+
+### Interaction
+
+A decision available while work is waiting for an answer. Answering in one place closes the request everywhere.
+
+### Receipt
+
+A record of what happened. Reading a receipt cannot grant permission or restart work.
+
+### Project behavior
+
+An action available in the current project, such as preparing a manufacturing plan. The action can ask the user for input before starting a conversation.
+
+### Composer
+
+The shared input for commands and chat messages. In a conversation, type `/` to search commands. In the global palette, start typing a command name.
+
+### Zookeeper skill
+
+Reusable instructions for a task. In chat, `$metric` refers to a personal skill and `$project:metric` to a skill stored in the project. A behavior can supply files chosen for this invocation. The skill grants no additional permissions.
+
+### STEP conversion
+
+Reconstructing a selected STEP or STP file as editable KCL in a new conversation. The source file stays intact.
+
+## Retained project opening
+
+A project kept open for work that continues after its last Tab closes. For example, a Zookeeper reply can finish editing that project while another project is in view.
+
+## Exchange
+
+A prompt and the activity and answer that follow it. An interrupted exchange can span several pages of conversation history.
+
+## Interrupted exchange
+
+A prompt whose history ends without a final answer or a terminal error. Reconnecting retrieves the history. Resuming asks Zookeeper to continue the work.
+
+## Prompt snapshot
+
+The project files and selection a prompt refers to, including unsaved text in open editors. A queued follow-up gets its own snapshot after the preceding reply finishes writing.
+
+## Migration original
+
+The server's copy of the project files supplied to a KCL migration. Design Studio remembers the request, project and conversation IDs in Personal Resources. A later prompt in the same project retires the restore action, even when sent from another conversation. Restoring replaces the supplied files as one undoable project edit.

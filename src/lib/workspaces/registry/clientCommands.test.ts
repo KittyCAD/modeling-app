@@ -1,13 +1,7 @@
-import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
-import {
-  createZookeeperManagerActor,
-  stopZookeeperManagerActor,
-  ZookeeperManagerTransitions,
-} from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type {
   ApplicationAutomation,
   ApplicationAction,
-} from '@src/lib/zookeeper/clientCommands'
+} from '@src/lib/clientCommands/transport'
 import { computed, signal } from '@preact/signals-core'
 import { expect, it, vi, onTestFinished } from 'vitest'
 import { provide, Registry, slot } from 'plankton'
@@ -21,8 +15,8 @@ import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
 } from '@src/lib/workspaces/registry/contract'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import { projectClientCommandsService } from '@src/lib/clientCommands/registry/contract'
+import type { ClientCommandTransport } from '@src/lib/clientCommands/transport'
 
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import {
@@ -530,57 +524,6 @@ it('authors a Global Workspace with file Areas or an explicit layout', async () 
       { tab: { scope: 'project', project: { kind: 'cloud', id: 'demo' } } }
     )
   ).toBe(false)
-})
-
-it('advertises and executes Workspace commands through a Zookeeper connection', async () => {
-  vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
-  const { commands, active } = setup()
-  const actor = createZookeeperManagerActor('private', commands)
-  try {
-    actor.send({
-      type: ZookeeperManagerTransitions.CacheSetupAndConnect,
-      refParentSend: (event) => actor.send(event),
-    })
-    const socket = ControllableSetupWebSocket.instances.at(-1)!
-    socket.open()
-    const frames = () => socket.sentPayloads.map((frame) => JSON.parse(frame))
-    await vi.waitFor(() =>
-      expect(
-        frames().find((f) => f.type === 'update_client_command_schema')
-          ?.commands
-      ).toContainEqual(expect.objectContaining({ id: 'workspaces.inspect' }))
-    )
-    socket.receive({
-      client_command_request: {
-        request_id: 'inspect',
-        catalog_revision: 1,
-        command_id: 'workspaces.inspect',
-        arguments: {},
-      },
-    })
-    const token = await vi.waitFor(() => {
-      const reply = frames().find((f) => f.request_id === 'inspect')
-      expect(reply?.result?.token).toBeTypeOf('string')
-      return reply.result.token
-    })
-    socket.receive(
-      {
-        client_command_request: {
-          request_id: 'apply',
-          catalog_revision: 1,
-          command_id: 'workspaces.apply',
-          arguments: { token, layout_json: JSON.stringify(split) },
-        },
-      },
-      'msgpack'
-    )
-    await vi.waitFor(() => expect(active.get()).toEqual(split))
-    expect(active.arranging.value).toBe(false)
-  } finally {
-    stopZookeeperManagerActor(actor)
-    vi.unstubAllGlobals()
-    ControllableSetupWebSocket.instances = []
-  }
 })
 
 function workspaceSession() {
