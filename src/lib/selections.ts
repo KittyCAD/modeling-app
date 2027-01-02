@@ -1054,7 +1054,7 @@ function createExpressionReferences({
 
   return variableExprs.exprs.flatMap((expr) => {
     const code = recastExpr(expr, wasmInstance)
-    if (!code) {
+    if (!code || (label === 'Segment' && expr.type === 'PipeSubstitution')) {
       return []
     }
 
@@ -3575,7 +3575,7 @@ export function getCodeRefsFromEntityReference(
       artifactGraph
     )
     if (segmentRefs && segmentRefs.length > 0) {
-      codeRefs.push({ range: segmentRefs[0].range })
+      codeRefs.push(segmentRefs[0])
     }
   } else if (entityRef.type === 'solid2d' && entityRef.solid2d_id) {
     // For solid2d, get the codeRef directly from the artifact
