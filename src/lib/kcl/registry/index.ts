@@ -74,6 +74,7 @@ import { namedViewsArea } from '@src/lib/kcl/namedViews/registry'
 import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
 import {
   editorGeometryService,
+  kclSceneService,
   type ModelingViewContext,
   type ModelingViewRuntime,
   observations as modelingInput,
@@ -249,6 +250,7 @@ export const kclEditorsExtension = factory({
     const scenes = signal<
       readonly {
         group: EditorAreaGroup
+        hasValidModel: ReadonlySignal<boolean>
         diagnostics: ReadonlySignal<readonly FileDiagnostic[]>
       }[]
     >([])
@@ -259,6 +261,17 @@ export const kclEditorsExtension = factory({
       }
       const entry = {
         group: host.instance,
+        hasValidModel: computed(() => {
+          if (!scene.session.attached.value) return false
+          const state = scene.viewExecution.state.value
+          if (state.stale || state.running || state.error) return false
+          const runtime = scene.session.resource.value?.runtime
+          return (
+            !!runtime?.ast.value?.body.length &&
+            !runtime.failed.value &&
+            !runtime.executing.value
+          )
+        }),
         diagnostics: computed(() =>
           executionDiagnostics(
             scene.viewExecution.state.value,
@@ -623,6 +636,13 @@ export const kclEditorsExtension = factory({
           contribute(editorRefactorings, () => refactoring),
         ]),
         provide(modelingViewContextsService, contexts),
+        provide(kclSceneService, {
+          hasValidModel: (editor) =>
+            scenes.value.some(
+              (scene) =>
+                scene.group.editor === editor && scene.hasValidModel.value
+            ),
+        }),
         provide(
           editorGeometryService,
           createLiveEditorGeometry(acquireGeometry, execution.capability)

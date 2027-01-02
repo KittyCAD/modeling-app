@@ -79,6 +79,7 @@ export function createKclSession<
   })
   const state = signal<KclConnectionState>({ type: 'preparing' })
   const resource = signal<Resource | undefined>(undefined)
+  const attached = signal(false)
   let attempt = opening<Resource>()
   const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
@@ -387,6 +388,7 @@ export function createKclSession<
   return {
     state,
     resource,
+    attached,
     element,
     isParked: () => parked,
     // Closing a tool dialog can leave focus on the body. Give shortcuts back
@@ -418,6 +420,7 @@ export function createKclSession<
       handoffPending = false
       connectionPolicy = policy
       container.appendChild(element)
+      attached.value = true
       const active = resource.peek()
       if (active && active.presentation !== 'geometry-only') active.resume()
       const resized = () => {
@@ -496,6 +499,7 @@ export function createKclSession<
         observers.delete(observer)
         if (element.parentElement !== container) return
         element.remove()
+        attached.value = false
         if (!policy || disposed || !started) return
         // React can reattach this session under the same policy in one commit.
         // Keep the native scene in that case instead of clearing and replaying it.

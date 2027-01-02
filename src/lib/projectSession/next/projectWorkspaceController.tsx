@@ -109,12 +109,8 @@ export function projectWorkspaceController(
     return active && inputs.modelingContexts.value?.value.get(active)
   })
   const hasValidModel = computed(() => {
-    const runtime = model.value?.session.resource.value?.runtime
-    return (
-      !!runtime?.ast.value?.body.length &&
-      !runtime.failed.value &&
-      !runtime.executing.value
-    )
+    const editor = activeView.value?.editor
+    return !!editor && !!inputs.kclScenes.value?.hasValidModel(editor)
   })
   return {
     connect() {
