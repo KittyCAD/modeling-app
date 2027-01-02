@@ -1554,6 +1554,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Translate: {
     icon: 'move',
+    validateDraft: true,
     needsReview: true,
     reviewValidation: createModelingCodemodReviewValidation(
       modelingCommandCodemods.Translate

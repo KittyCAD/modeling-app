@@ -165,3 +165,55 @@ it('keeps a failed draft, resets for another edit, and discards its pending subm
     })
   )
 })
+
+it('only enables submission for the latest reviewed dialog draft', async () => {
+  const stale = Promise.withResolvers<Error | undefined>()
+  const reviewValidation = vi
+    .fn<NonNullable<Command['reviewValidation']>>()
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(new Error('Conflicting arguments'))
+    .mockResolvedValue(undefined)
+  const onSubmit = vi.fn()
+  const command = {
+    name: 'Draft review',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    validateDraft: true,
+    reviewValidation,
+    operation: deferOperation(onSubmit),
+    args: { name: { inputType: 'text', required: true } },
+  } satisfies Command
+  world.commandBarActor.send({ type: 'Open' })
+  world.commandBarActor.send({
+    type: 'Select command',
+    data: { command, argDefaultValues: { name: 'original' } },
+  })
+  render(<Harness />)
+  const field = await screen.findByRole('textbox', { name: 'Name *' })
+  await waitFor(() => expect(reviewValidation).toHaveBeenCalledOnce())
+  fireEvent.change(field, { target: { value: 'intermediate' } })
+  fireEvent.change(field, { target: { value: 'conflict' } })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Conflicting arguments'
+  )
+  expect(reviewValidation).toHaveBeenCalledTimes(2)
+  await act(async () => stale.resolve(undefined))
+  const submit = screen.getByRole('button', { name: 'Submit' })
+  expect(submit).toBeDisabled()
+  const form = submit.closest('form')
+  if (!form) throw new Error('Missing dialog form')
+  fireEvent.submit(form)
+  expect(onSubmit).not.toHaveBeenCalled()
+
+  fireEvent.change(field, { target: { value: 'corrected' } })
+  expect(submit).toBeDisabled()
+  await waitFor(() => expect(submit).toBeEnabled())
+  expect(reviewValidation).toHaveBeenCalledTimes(3)
+  fireEvent.click(submit)
+  await waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: 'corrected' })
+  )
+  expect(reviewValidation).toHaveBeenCalledTimes(4)
+})

@@ -148,6 +148,7 @@ export function createMachineCommand<
   }
   if ('reviewValidation' in commandConfig) {
     command.reviewValidation = commandConfig.reviewValidation
+    command.validateDraft = commandConfig.validateDraft
   }
   if ('status' in commandConfig) {
     command.status = commandConfig.status

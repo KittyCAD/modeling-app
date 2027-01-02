@@ -138,6 +138,8 @@ export type Command<
   reviewMessage?:
     | ReactNode
     | ((commandBarContext: CommandBarContext) => ReactNode)
+  /** Run reviewValidation on settled modeling dialog drafts before enabling Submit. */
+  validateDraft?: boolean
   reviewValidation?: (
     context: CommandBarContext,
     machineActor?: ActorRefFrom<T>
