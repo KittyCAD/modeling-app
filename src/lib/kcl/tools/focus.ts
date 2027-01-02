@@ -21,7 +21,7 @@ export function codemodSelections(
     )
     if (match instanceof Error) return match
     const { start, end } = match.node
-    if (!start || !end) return undefined
+    if (!Number.isFinite(start) || !end) return undefined
     selections.graphSelections.push({
       codeRef: { range: topLevelRange(start, end), pathToNode: path },
     })
