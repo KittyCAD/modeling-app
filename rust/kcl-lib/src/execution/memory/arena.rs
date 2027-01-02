@@ -214,6 +214,8 @@ use std::sync::atomic::Ordering;
 
 use indexmap::IndexMap;
 
+pub(super) mod checkpoint;
+
 use super::EnvironmentRef;
 use super::MODULE_PREFIX;
 use super::MemoryStats;
