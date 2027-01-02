@@ -134,6 +134,40 @@ describe('Home project deletion policy', () => {
 })
 
 describe('project title uniqueness within libraries', () => {
+  test.each(['local', 'remote'] as const)(
+    'checks both the requested and displayed titles when renaming a %s project',
+    (source) => {
+      const selected: HomeProjectEntry = {
+        id: 'wheel',
+        source,
+        status: source === 'local' ? 'local' : 'cloud-only',
+        name: 'Wheel',
+        libraryIds: ['shared'],
+        readWriteAccess: true,
+      }
+      const conflicts = (
+        title: string,
+        requestedName: string,
+        library = 'shared'
+      ) =>
+        homeProjectDisplayNameExists({
+          entries: [
+            selected,
+            { ...selected, id: 'other', title, libraryIds: [library] },
+          ],
+          projectId: selected.id,
+          requestedName,
+        })
+
+      expect(conflicts('Gear', 'Gear.kcl')).toBe(true)
+      expect(conflicts('Gear', ' Gear.kcl ')).toBe(source === 'local')
+      expect(conflicts('Gear.kcl.kcl', 'Gear.kcl')).toBe(true)
+      expect(conflicts('Gear backup', 'Gear.kcl backup')).toBe(false)
+      expect(conflicts('Gear', 'Gear.kcl', 'separate')).toBe(false)
+      expect(conflicts('Gear', 'Wheel.kcl')).toBe(false)
+    }
+  )
+
   test('renaming away and back accepts a title shared with another library', () => {
     fc.assert(
       fc.property(
