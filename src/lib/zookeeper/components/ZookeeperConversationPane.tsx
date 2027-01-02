@@ -162,6 +162,20 @@ export const ZookeeperConversationPane = (props: {
 
   const showManualConnect = controller.showManualConnect.value
   const isClearingChat = controller.isClearingChat.value
+  const transcript = useSelector(
+    actor,
+    (state) => ({
+      controller,
+      id: isClearingChat ? undefined : state.context.conversationId,
+      conversation: state.context.conversation,
+      connecting: state.matches(ZookeeperManagerStates.Setup),
+    }),
+    (previous, next) =>
+      previous.controller === next.controller &&
+      previous.id === next.id &&
+      (previous.conversation === next.conversation ||
+        (!!next.id && next.connecting && !next.conversation))
+  )
   const isResumingInterruptedTurn = controller.isResumingInterruptedTurn.value
   const needsReconnect = abruptlyClosed || showManualConnect
   const isLoadingAttachments =
@@ -229,7 +243,7 @@ export const ZookeeperConversationPane = (props: {
             ? [{ type: 'selections', data: props.selectionRanges }]
             : []
         }
-        conversation={conversation}
+        conversation={isSettingUp ? transcript.conversation : conversation}
         canLoadOlderMessages={replayNextCursor !== undefined}
         isLoadingOlderMessages={replayPageRequestId !== undefined}
         olderMessagesError={replayPageError}
