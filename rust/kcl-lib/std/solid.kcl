@@ -1735,7 +1735,7 @@ export fn subtract(
 /// Set the appearance of a solid, imported geometry, or plane. This does not work on sketches or individual paths.
 ///
 /// This will work on any solid, including extruded solids, revolved solids, and shelled solids.
-/// For planes, only `color` is used.
+/// For planes, `appearance` sets only `color` and `opacity`.
 ///
 /// ```kcl,legacySketch
 /// // Add color to an extruded solid.
@@ -1965,7 +1965,7 @@ export fn appearance(
   /// Roughness of the new material, a percentage like 95.7.
   @(includeInSnippet = true)
   roughness?: number(Count),
-  /// Opacity. Defaults to 100 (totally opaque). 0 would be totally transparent.
+  /// Opacity ranges from 0 (fully transparent) to 100 (fully opaque). It defaults to 50 for planes and 100 for solids and imported geometry.
   opacity?: number(Count),
 ): [Solid; 1+] | ImportedGeometry | Plane {}
 
