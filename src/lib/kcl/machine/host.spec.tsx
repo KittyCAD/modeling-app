@@ -1469,6 +1469,39 @@ it('offers hidden base planes while creating an offset and restores them on canc
   }
 })
 
+it('reports the pending modeling dialog once when the scene resets', async () => {
+  const view = await openMachineTestView('local')
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('toast')
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    host.owner.peek()!.commandSource.activate()
+    const { commands } = view.commandEnv
+    commands.send({
+      type: 'Find and select command',
+      data: { name: 'Extrude', groupId: 'modeling' },
+    })
+    await vi.waitFor(() =>
+      expect(commands.actor.getSnapshot().matches('Gathering arguments')).toBe(
+        true
+      )
+    )
+
+    host.closeDialog()
+    host.closeDialog()
+
+    expect(commands.actor.getSnapshot().matches('Closed')).toBe(true)
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Extrude canceled')
+    )
+  } finally {
+    notify.mockRestore()
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
 it('opens modeling dialogs from the toolbar, hotkey, and shared command catalogue', async () => {
   const view = await openMachineTestView('local')
   view.view.context.behavior = {

@@ -1098,12 +1098,18 @@ export function createMachineModelingHost(
     error,
     closeDialog: () => {
       const current = owner.peek()
+      if (!current) return
+      const state = current.commands.actor.getSnapshot()
+      const selected = state.context.selectedCommand
+      if (selected?.machineActor !== current.actor) return
       if (
-        current &&
-        current.commands.actor.getSnapshot().context.selectedCommand
-          ?.machineActor === current.actor
+        state.matches('Gathering arguments') &&
+        isModelingDialogCommand(selected)
       )
-        current.commands.send({ type: 'Close' })
+        toast.error(
+          `${selected.name} canceled when the modeling view reset. Reopen the command to try again.`
+        )
+      current.commands.send({ type: 'Close' })
     },
     dispose: () => {
       if (shutdownStarted) return ownerCleanupQueue
