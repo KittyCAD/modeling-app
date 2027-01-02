@@ -1341,6 +1341,40 @@ describe('ProjectCard', () => {
     }
   )
 
+  test('distinguishes cloud copies even beyond the preview limit without renaming them', () => {
+    const projects = ['a-11111111', 'b-22222222'].map((id) => ({
+      ...cloudProject,
+      id,
+      remoteProjectId: id,
+    }))
+    const cards = (limit?: number) => (
+      <TestNavigation>
+        <ProjectCardList
+          projects={projects}
+          limit={limit}
+          projectActions={createProjectActions()}
+          fileOperations={fileOperations}
+          projectStatuses={new Map()}
+          onDuplicateToLibrary={vi.fn()}
+        />
+      </TestNavigation>
+    )
+    const { rerender } = render(cards())
+    const [first, second] = screen.getAllByTestId('project-title')
+    expect(first).toHaveTextContent('11111111 · Old cloud title')
+    expect(second).toHaveTextContent('22222222 · Old cloud title')
+
+    rerender(cards(1))
+    expect(screen.getByTestId('project-title')).toHaveAttribute(
+      'title',
+      '11111111 · Old cloud title'
+    )
+    clickRenameProject()
+    expect(screen.getByTestId('project-rename-input')).toHaveValue(
+      'Old cloud title'
+    )
+  })
+
   test('focuses a requested library project by ID when it arrives without stealing focus on refresh', () => {
     const first = { ...cloudProject, id: 'first' }
     const second = { ...cloudProject, id: 'second' }
