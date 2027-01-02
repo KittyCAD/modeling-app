@@ -98,6 +98,7 @@ export function CommandKclInput({
   placeholder: placeholderText,
   isRequired = true,
   inline = true,
+  vectorDimensions,
   value,
   nodeToEdit,
   variableName,
@@ -121,6 +122,7 @@ export function CommandKclInput({
   placeholder?: string
   isRequired?: boolean
   inline?: boolean
+  vectorDimensions?: 2 | 3
   value: string
   nodeToEdit?: unknown
   variableName?: string
@@ -229,6 +231,7 @@ export function CommandKclInput({
     value: kclValue,
     initialVariableName,
     sourceRange: completionSourceRange,
+    vectorDimensions,
     selectionRanges,
     rustContext: kclManager.rustContext,
     code: kclManager.codeSignal.value,

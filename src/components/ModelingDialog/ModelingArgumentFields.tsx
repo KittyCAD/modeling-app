@@ -7,6 +7,7 @@ import {
   type KclExpressionInputContext,
 } from '@src/components/CommandBar/CommandKclInput'
 import { CommandCameraInput } from '@src/components/CommandBar/CommandCameraInput'
+import { VectorInput } from '@src/lib/modelingDialog/VectorInput'
 import { MarkdownText } from '@src/components/MarkdownText'
 import { ArgumentHelp } from '@src/components/ModelingDialog/ArgumentHelp'
 import {
@@ -187,7 +188,7 @@ export function ModelingArgumentFields({
           createVariable: 'disallow',
         }
         return (
-          <CommandKclInput
+          <VectorInput
             key={name}
             kclManager={model}
             settings={settings}
@@ -196,6 +197,7 @@ export function ModelingArgumentFields({
             name={name}
             inputId={uniqueInputIds ? fieldId : undefined}
             arg={vectorArg}
+            dimensions={arg.inputType === 'vector2d' ? 2 : 3}
             label={label}
             labelAction={help}
             description={description}
