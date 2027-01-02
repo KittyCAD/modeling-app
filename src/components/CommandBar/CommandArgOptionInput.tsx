@@ -2,6 +2,7 @@ import { Combobox } from '@headlessui/react'
 import { useSelector } from '@xstate/react'
 import Fuse from 'fuse.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import isEqual from 'react-fast-compare'
 import type { AnyStateMachine, StateFrom } from 'xstate'
 
 import { commandBarStyles } from '@src/components/CommandBar/commandBarStyles'
@@ -101,6 +102,7 @@ function CommandArgOptionInput({
   )
 
   function handleSelectOption(option: CommandArgumentOption<unknown>) {
+    if (option.disabled) return
     // We deal with the whole option object internally
     setSelectedOption(option)
 
@@ -113,9 +115,14 @@ function CommandArgOptionInput({
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!selectedOption || selectedOption.disabled) return
+    const option = filteredOptions.find((o) =>
+      isEqual(o.value, selectedOption.value)
+    )
+    if (!option || option.disabled) return
 
     // We submit the value of the selected option, not the whole object
-    onSubmit(selectedOption.value)
+    onSubmit(option.value)
   }
 
   return (
