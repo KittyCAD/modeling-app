@@ -183,7 +183,7 @@ function edgePoint(
   const end = edge.closed ? undefined : toVector(brep.vertices[edge.end])
   if (position.type === 'centroid') {
     if (curve?.type === 'circle') {
-      return toVector(curve.circle.origin)
+      return toVector(curve.circle.origin, [0, 0, 0])
     }
     if (curve?.type === 'line' && start && end) {
       return start.lerp(end, 0.5)
@@ -218,9 +218,9 @@ function circlePoint(
   edge: KITTYCAD_GLTF_EDGE,
   fraction: number
 ): Vector3 | undefined {
-  const origin = toVector(circle.origin)
-  const xAxis = toVector(circle.xAxis)?.normalize()
-  const yAxis = toVector(circle.yAxis)?.normalize()
+  const origin = toVector(circle.origin, [0, 0, 0])
+  const xAxis = toVector(circle.xAxis, [1, 0, 0])?.normalize()
+  const yAxis = toVector(circle.yAxis, [0, 1, 0])?.normalize()
   if (!origin || !xAxis || !yAxis) {
     return undefined
   }
@@ -397,7 +397,9 @@ function computeCylindricalFace(
       const edge = brep.edges[edgeIndex]
       const curve = edge && brep.curves3D[edge.curve[0]]
       const center =
-        curve?.type === 'circle' ? toVector(curve.circle.origin) : undefined
+        curve?.type === 'circle'
+          ? toVector(curve.circle.origin, [0, 0, 0])
+          : undefined
       const turns = edge ? Math.abs(edge.t[1] - edge.t[0]) / (2 * Math.PI) : 0
       if (!center || Math.abs(turns - 1) > VERY_COARSE_EPSILON) {
         return undefined
@@ -417,7 +419,11 @@ function computeCylindricalFace(
   }
 }
 
-function toVector(value: unknown): Vector3 | undefined {
+function toVector(
+  input: unknown,
+  fallback?: [number, number, number]
+): Vector3 | undefined {
+  const value = input === undefined ? fallback : input
   const [x, y, z] = isArray(value) && value.length === 3 ? value : []
   if (
     typeof x === 'number' &&
