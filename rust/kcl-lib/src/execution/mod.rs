@@ -9554,6 +9554,78 @@ sketch(on = XY, block = saved)
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_vars_in_nested_assemblies_are_diagnosed_once() {
+        let code = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = deny)
+sketch(on = XY) {
+  a = point(at = [var, 0mm])
+  definition = assembly() {
+    b = point(at = [var, var 1mm])
+  }
+}
+"#;
+        let result = parse_execute(code).await.unwrap();
+        let ranges: Vec<_> = result
+            .issues()
+            .iter()
+            .filter(|i| i.message.contains("sketch var without initial value"))
+            .map(|i| {
+                assert_eq!(i.severity, Severity::Error);
+                i.source_range.start()..i.source_range.end()
+            })
+            .collect();
+        let expected: Vec<_> = code.match_indices("var,").map(|(start, _)| start..start + 3).collect();
+        assert_eq!(ranges, expected);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sketch_vars_in_nested_assemblies_use_lexical_policy() {
+        for (defining, consuming, expected) in [
+            ("deny", "allow", Some(Severity::Error)),
+            ("warn", "deny", Some(Severity::Warning)),
+            ("allow", "deny", None),
+        ] {
+            let library = format!(
+                r#"@settings(experimentalFeatures = {defining})
+fn save(body: Block) {{ return body }}
+export fn make() {{
+  return save() {{
+    x = var
+  }}
+}}
+"#
+            );
+            let main = format!(
+                r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = {consuming})
+import make from "lib.kcl"
+fn forward(body: Block) {{ return assembly(block = body) }}
+saved = make()
+sketch(on = XY) {{
+  definition = forward(body = saved)
+}}
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", &library)]).await.unwrap();
+            let mut issues = result
+                .issues()
+                .iter()
+                .filter(|i| i.message.contains("sketch var without initial value"));
+            let issue = issues.next();
+            assert_eq!(
+                issue.map(|i| i.severity),
+                expected,
+                "library={defining}, consumer={consuming}"
+            );
+            if let Some(issue) = issue {
+                let range = issue.source_range;
+                let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                assert_eq!(source, &library);
+                assert_eq!(&source[range.start()..range.end()], "var");
+            }
+            assert!(issues.next().is_none());
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn experimental_features_in_imported_helper_switch_to_lexical_policy_in_v4() {
         let library = r#"@settings(experimentalFeatures = warn)
 @(experimental = true)
