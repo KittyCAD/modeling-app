@@ -85,30 +85,40 @@ sweepPlane002 = {
   yAxis = [0.0, 0.0, 1.0]
 }
 pathSketch003 = sketch(on = sweepPlane002) {
-  line1 = line(start = [var 0in, var 0.125in], end = [var 0in, var 5.125in])
-  arc2 = arc(start = [var 2.47905547in, var 8.07942326in], end = [var 0in, var 5.125in], center = [var 3in, var 5.125in])
+  line1 = line(start = [var 0in, var 0.12in], end = [var 0in, var 5.12in])
+  arc2 = arc(start = [var 2.48in, var 8.07in], end = [var 0in, var 5.12in], center = [var 3in, var 5.12in])
   coincident([line1.end, arc2.end])
-  line3 = line(start = [var 2.47905547in, var 8.07942326in], end = [var 7.40309401in, var 8.94766401in])
+  line3 = line(start = [var 2.48in, var 8.07in], end = [var 7.41in, var 8.94in])
   coincident([arc2.start, line3.start])
-  arc4 = arc(start = [var 7.40309401in, var 8.94766401in], end = [var 9.87072787in, var 12.16355325in], center = [var 6.88214948in, var 11.90208728in])
+  arc4 = arc(start = [var 7.41in, var 8.94in], end = [var 9.87in, var 12.16in], center = [var 6.89in, var 11.9in])
   coincident([line3.end, arc4.start])
-  line5 = line(start = [var 9.87072787in, var 12.16355325in], end = [var 9.60926191in, var 15.15213727in])
+  line5 = line(start = [var 9.87in, var 12.16in], end = [var 9.61in, var 15.15in])
   coincident([arc4.end, line5.start])
 
   horizontalDistance([line1.start, ORIGIN]) == 0in
   verticalDistance([ORIGIN, line1.start]) == plateHeight - 0.005
   vertical(line1)
   verticalDistance([line1.start, line1.end]) == 5in
-  tangent([line1, arc2])
-  tangent([line3, arc2])
-  tangent([line3, arc4])
-  tangent([line5, arc4])
+
+  // At each tangent joint the radius is perpendicular to the straight tube.
+  horizontal([arc2.end, arc2.center])
+  firstExitRadius = line(start = [var 2.48in, var 8.07in], end = [var 3in, var 5.12in], construction = true)
+  coincident([firstExitRadius.start, arc2.start])
+  coincident([firstExitRadius.end, arc2.center])
+  perpendicular([firstExitRadius, line3])
+  secondEntryRadius = line(start = [var 7.41in, var 8.94in], end = [var 6.89in, var 11.9in], construction = true)
+  coincident([secondEntryRadius.start, arc4.start])
+  coincident([secondEntryRadius.end, arc4.center])
+  perpendicular([secondEntryRadius, line3])
+  secondExitRadius = line(start = [var 9.87in, var 12.16in], end = [var 6.89in, var 11.9in], construction = true)
+  coincident([secondExitRadius.start, arc4.end])
+  coincident([secondExitRadius.end, arc4.center])
+  perpendicular([secondExitRadius, line5])
+
+  // Hold the first bend angle and let the middle length adjust to the outlet.
   radius(arc2) == bendRadius
   radius(arc4) == bendRadius
-  horizontalDistance([line1.start, line3.start]) == 2.47905547in
-  verticalDistance([line1.start, line3.start]) == 7.95442326in
-  horizontalDistance([line1.start, line3.end]) == 7.40309401in
-  verticalDistance([line1.start, line3.end]) == 8.82266401in
+  angleDimension(lines = [line3, line1], sector = 1) == 80deg
   distance([line5.start, line5.end]) == 3in
   horizontalDistance([line1.start, line5.end]) == 9.61in
   verticalDistance([line1.start, line5.end]) == 15.03in
