@@ -730,7 +730,7 @@ function patchTargetLinesAlreadyPresent(
         continue
       }
       const prefix = line[0]
-      const content = line.slice(1)
+      const content = line.slice(1).replace(/\r$/, '')
       if (prefix === '-') {
         incrementMapCounter(removedLineCounts, content)
       } else if (prefix === '+') {
