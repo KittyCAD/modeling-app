@@ -2065,10 +2065,13 @@ describe('project screen', () => {
 
   it.each([
     ['New file', 'notes.txt'],
+    ['New file', '.notes'],
     ['New folder', 'parts'],
-  ])('%s creates the named entry in the open project', async (button, name) => {
+  ])('%s creates %s in the open project', async (button, name) => {
     const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
     try {
+      services.required(settingsService).current.value.app.showAllFiles.user =
+        name.startsWith('.')
       const session = services.required(projectSessionService).openProject({
         contents: { name: basename(root), path: root, children: [] },
         metadata: { title: 'Bracket', readWriteAccess: true },
@@ -2090,6 +2093,9 @@ describe('project screen', () => {
       expect(await pane.findByText(name)).toBeVisible()
       const entry = await stat(join(root, name))
       expect(entry.isDirectory()).toBe(button === 'New folder')
+      if (button === 'New file') {
+        expect(entry.size).toBe(0)
+      }
     } finally {
       await rm(root, { recursive: true, force: true })
     }
