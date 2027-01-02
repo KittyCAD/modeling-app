@@ -705,7 +705,7 @@ export const commandBarMachine = setup({
               }
             }
           } catch (e) {
-            console.error('Error validating argument', context, e)
+            console.error('Error validating argument', argName)
             return Promise.reject(e)
           }
         }
