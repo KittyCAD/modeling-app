@@ -6,6 +6,7 @@ import { expect, it } from 'vitest'
 
 function addEditor(history: ReturnType<typeof createProjectHistory>) {
   const { document } = createEditorDocument('', () => true, {
+    canReplay: (direction) => history.canReplay(direction, document),
     isolate: () => history.shouldIsolate(document),
     record: (discarded) => history.record(document, discarded),
     replayed: (direction) => history.replayed(direction, document),
@@ -168,4 +169,42 @@ it('keeps focused undo and redo local while the header retains project history',
   expect(second.contents.peek()).toBe('')
   expect(await history.run('redo')).toBe(true)
   expect(second.contents.peek()).toBe('second')
+})
+
+it('blocks local replay at a group boundary without blocking independent documents', async () => {
+  const history = createProjectHistory(new AbortController().signal)
+  const first = addEditor(history)
+  const second = addEditor(history)
+  const other = addEditor(history)
+  const insert = (document: typeof first, text: string) =>
+    document.dispatch({
+      changes: { from: 0, insert: text },
+      annotations: isolateHistory.of('full'),
+    })
+  insert(first, 'older')
+  insert(other, 'unrelated')
+  const replay = (direction: 'undo' | 'redo') => {
+    history.replayMember(first, direction)
+    history.replayMember(second, direction)
+    return true
+  }
+  history.recordGroup(
+    { undo: () => replay('undo'), redo: () => replay('redo') },
+    () => {
+      insert(first, 'a')
+      insert(second, 'b')
+    }
+  )
+  expect(await history.run('undo', first)).toBe(false)
+  expect(first.undo()).toBe(false)
+  expect(second.undo()).toBe(false)
+  expect(await history.run('undo', other)).toBe(true)
+  expect(await history.run('undo')).toBe(true)
+  expect(first.contents.peek()).toBe('older')
+  expect(second.contents.peek()).toBe('')
+  expect(first.redo()).toBe(false)
+  expect(await history.run('redo', second)).toBe(false)
+  expect(await history.run('redo')).toBe(true)
+  expect(first.contents.peek()).toBe('aolder')
+  expect(second.contents.peek()).toBe('b')
 })

@@ -66,10 +66,8 @@ import { Transaction } from '@codemirror/state'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
-import type {
-  ProjectFileEdit,
-  ProjectOperationsService,
-} from '@src/lib/projectSession/projectOperations'
+import type { OpeningEdits } from '@src/lib/zookeeper/openingEdits'
+import type { ProjectFileEdit } from '@src/lib/projectSession/projectOperations'
 import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import type { ReasoningModes } from '@src/lib/zookeeper/reasoningModes'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
@@ -119,7 +117,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
     ProjectSessionService,
     'refreshProject' | 'openFile' | 'storageFor'
   >
-  projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
+  projectOperations: OpeningEdits
 }
 
 interface ProjectHost {
@@ -516,6 +514,12 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private createEditHistory() {
+    const { recordExchange } = this.deps.projectOperations
+    if (recordExchange)
+      return new ZookeeperEditPatchHistory(
+        { recordExchange },
+        this.deps.fileOperations
+      )
     const editor = this.editor
     if (!editor) {
       if (!('projectHost' in this.deps)) return
