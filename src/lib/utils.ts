@@ -346,7 +346,13 @@ export function getActorNextEvents(snapshot: AnyMachineSnapshot) {
   return [...new Set([...snapshot._nodes.flatMap((sn) => sn.ownEvents)])]
 }
 
-export const onMouseDragRegex = /-?\.?\b\d+\.?\d*\b/g
+// A minus after a value is subtraction. These KCL keywords start expressions.
+const beforeUnaryMinus =
+  /(?:^|[^\s\p{ID_Continue})\]}]|(?<!\p{ID_Continue})(?:return|var|if))/u
+export const onMouseDragRegex = new RegExp(
+  String.raw`(?:(?=-)(?<=${beforeUnaryMinus.source}\s*)-)?\.?\b\d+\.?\d*\b`,
+  'gu'
+)
 
 export function simulateOnMouseDragMatch(text: string) {
   return text.match(onMouseDragRegex)
