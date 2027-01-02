@@ -19,6 +19,7 @@ import {
   getProjectDirectoryOptions,
   getProjectDisplayName,
   getProjectOptionNameFromDirectoryName,
+  projectLabelIds,
 } from '@src/lib/projectDisplayName'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
@@ -64,6 +65,7 @@ type HomeProjectCommandAction =
   | 'duplicateToLibrary'
 
 interface HomeProjectCommandTarget {
+  displayId?: string
   actions: HomeProjectActionsService
   project: HomeProjectEntry
 }
@@ -159,9 +161,21 @@ export function createProjectCommands({
       return undefined
     }
 
+    const cloud = entries.filter((project) => project.remoteProjectId)
+    const ids = projectLabelIds(
+      cloud.map((project) => ({
+        label: getHomeProjectDisplayName(project),
+        cloudId: project.remoteProjectId,
+      }))
+    )
+    const byId = new Map(cloud.map((project, i) => [project.id, ids[i]]))
     return entries
       .filter((project) => canUseHomeProjectAction(actions, action, project))
-      .map((project) => ({ actions, project }))
+      .map((project) => ({
+        actions,
+        project,
+        displayId: byId.get(project.id),
+      }))
   }
 
   const selectedHomeProjectTarget = (
@@ -181,13 +195,19 @@ export function createProjectCommands({
     action: HomeProjectCommandAction
   ): CommandArgumentOption<string>[] | undefined => {
     const libraries = getProjectLibraries?.() ?? []
-    return homeProjectCommandTargets(action)?.map(({ project }) => ({
+    return homeProjectCommandTargets(action)?.map(({ project, displayId }) => ({
+      // Keep the title first so Fuse also matches it when the full ID is needed.
       name: getHomeProjectDisplayName(project),
       description:
-        libraries
-          .filter((library) => project.libraryIds?.includes(library.id))
-          .map((library) => library.title)
-          .join(', ') || undefined,
+        [
+          libraries
+            .filter((library) => project.libraryIds?.includes(library.id))
+            .map((library) => library.title)
+            .join(', '),
+          displayId,
+        ]
+          .filter(Boolean)
+          .join(' · ') || undefined,
       value: project.id,
       isCurrent: isCurrentHomeProject(project),
     }))
@@ -212,7 +232,8 @@ export function createProjectCommands({
   ) => {
     const target = selectedHomeProjectTarget(value, action)
     if (target) {
-      return getHomeProjectDisplayName(target.project)
+      const name = getHomeProjectDisplayName(target.project)
+      return target.displayId ? `${target.displayId} · ${name}` : name
     }
 
     return getProjectOptionNameFromDirectoryName({

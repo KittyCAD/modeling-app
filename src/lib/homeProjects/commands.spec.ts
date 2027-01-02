@@ -697,6 +697,58 @@ describe('project command config', () => {
     }
   )
 
+  it('distinguishes cloud copies in project choices and review', () => {
+    const projects: HomeProjectEntry[] = ['a-11111111', 'b-22222222'].map(
+      (id) => ({
+        id: `remote:${id}`,
+        name: id,
+        title: 'Bracket',
+        remoteProjectId: id,
+        source: 'remote',
+        status: 'cloud-only',
+        libraryIds: ['cloud'],
+        readWriteAccess: true,
+      })
+    )
+    const commands = createProjectCommands({
+      ...createCommandDependencies(),
+      getProjectLibraries: () => [
+        createLibrary('cloud', 'Personal Cloud', 'cloud'),
+      ],
+      getHomeProjectActions: () =>
+        createHomeProjectActions({ canDuplicateToLibrary: () => true }),
+      getHomeProjectEntries: () => projects,
+    })
+    const open = commands.find((command) => command.name === 'Open project')
+    const duplicate = commands.find(
+      (command) => command.name === 'Duplicate project'
+    )
+    if (!open || typeof duplicate?.reviewMessage !== 'function') {
+      throw new Error('Missing project commands')
+    }
+
+    const choices = projectOptions(open, 'name')
+    expect(choices).toMatchObject([
+      {
+        name: 'Bracket',
+        description: 'Personal Cloud · 11111111',
+        value: projects[0].id,
+      },
+      {
+        name: 'Bracket',
+        description: 'Personal Cloud · 22222222',
+        value: projects[1].id,
+      },
+    ])
+    expect(projectOptions(duplicate, 'project')).toEqual(choices)
+    render(
+      duplicate.reviewMessage({
+        argumentsToSubmit: { project: projects[1].id, library: 'cloud' },
+      } as unknown as ContextFrom<typeof commandBarMachine>)
+    )
+    expect(screen.getByText(/22222222 · Bracket/)).toBeInTheDocument()
+  })
+
   it('opens a project without a default file through the workspace router', async () => {
     const project = {
       ...createHomeProject({

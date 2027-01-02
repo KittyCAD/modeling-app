@@ -39,10 +39,17 @@ export function getProjectOptionNameFromDirectoryName({
   return project ? getProjectDisplayName(project) : directoryName
 }
 
+type ProjectLabelEntry = { label: string; cloudId?: string }
+
 /** Prefix ambiguous cloud titles so the distinction survives truncation. */
-export function projectLabels(
-  entries: readonly { label: string; cloudId?: string }[]
-) {
+export function projectLabels(entries: readonly ProjectLabelEntry[]) {
+  const ids = projectLabelIds(entries)
+  return entries.map(({ label }, i) =>
+    ids[i] ? `${ids[i]} · ${label}` : label
+  )
+}
+
+export function projectLabelIds(entries: readonly ProjectLabelEntry[]) {
   const names = new Map<string, Set<string | undefined>>()
   const shortLabels = new Map<string, Set<string>>()
   const shortLabel = (id: string, name: string) => `${id.slice(-8)} · ${name}`
@@ -59,15 +66,15 @@ export function projectLabels(
   }
   return entries.map(({ label, cloudId }) => {
     const name = label.normalize()
-    if (!cloudId || names.get(name)?.size === 1) return label
+    if (!cloudId || names.get(name)?.size === 1) return undefined
     const short = shortLabel(cloudId, name)
     if (!names.has(short) && shortLabels.get(short)?.size === 1)
-      return shortLabel(cloudId, label)
+      return cloudId.slice(-8)
 
     // A literal project title can look exactly like a generated label.
     let prefix = cloudId
     for (let i = 2; names.has(`${prefix} · ${name}`); i++)
       prefix = `${cloudId} (${i})`
-    return `${prefix} · ${label}`
+    return prefix
   })
 }
