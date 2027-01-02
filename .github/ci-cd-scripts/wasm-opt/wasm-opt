@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Intercept only wasm-pack's final KCL optimizer call. Never cache Cargo or bindgen."""
+
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tempfile
+
+from cache import digest, payload, restore, validate
+
+# wasm-pack 0.14.0 uses this Binaryen release when wasm-opt is absent.
+ARCHIVE = 'binaryen-version_117-x86_64-linux.tar.gz'
+SHA256 = '3dc677006555b355ea2da5e82602065a161d5e83eaefd3f759afa00b96e83212'
+
+
+def key(source, flags):
+    inputs = [
+        SHA256,
+        platform.system(),
+        platform.machine(),
+        flags,
+        digest(source),
+        {k: v for k, v in os.environ.items() if k.startswith('BINARYEN_')},
+    ]
+    return 'kcl-opt-v2-' + digest(json.dumps(inputs, sort_keys=True).encode())
+
+
+def optimize(args):
+    with tempfile.TemporaryDirectory() as directory:
+        url = 'https://github.com/WebAssembly/binaryen/releases/download/version_117/'
+        # Bound each transfer and the entire download including retries.
+        data = subprocess.check_output(
+            [
+                'curl',
+                '-fsSL',
+                '--connect-timeout',
+                '10',
+                '--max-time',
+                '45',
+                '--retry',
+                '2',
+                url + ARCHIVE,
+            ],
+            timeout=90,
+        )
+        if digest(data) != SHA256:
+            raise ValueError('Unexpected Binaryen archive')
+        executable = 'binaryen-version_117/bin/wasm-opt'
+        subprocess.run(
+            ['tar', '-xzf', '-', '-C', directory, executable], input=data, check=True
+        )
+        subprocess.run([Path(directory) / executable, *args], check=True)
+
+
+def main(args):
+    if (
+        len(args) != 4
+        or args[1] != '-o'
+        or args[3] != '-O'
+        or Path(args[0]).name != 'kcl_wasm_lib_bg.wasm'
+    ):
+        # Pass probes and unfamiliar commands straight through.
+        optimize(args)
+        return
+    source, _, target, *flags = args
+    name = key(Path(source).read_bytes(), flags)
+    publish = os.environ['KCL_OPT_MODE'] == 'publish'
+    cached = None if publish else restore(name)
+    if cached is not None:
+        Path(target).write_bytes(cached)
+        print(f'Restored {name} from App Tests on main')
+        return
+    print(f'Running Binaryen for {name}', flush=True)
+    optimize(args)
+    result = validate(Path(target).read_bytes())
+    if publish:
+        filename = payload(
+            os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT']
+        )
+        (Path(os.environ['RUNNER_TEMP']) / filename).write_bytes(result)
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+            print(f'optimized={name}', file=output)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

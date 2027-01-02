@@ -14,11 +14,17 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build-wasm:
     # Keep host-user Cargo outputs separate from the root-run MUSL build.
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+    env:
+      KCL_OPT_MODE: >-
+        ${{ github.workflow == 'App Tests' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == '1' && 'publish' ||
+        (github.workflow == 'E2E Tests' || github.workflow == 'build-apps') && github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository && 'read' || '' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -48,14 +54,38 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
 
+      - name: Test optimizer reuse and rejection paths
+        if: github.workflow == 'App Tests'
+        run: python3 .github/ci-cd-scripts/wasm-opt/test_optimizer.py
+
       - name: Verify Rust cache is writable
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
 
       - name: Build Wasm
         shell: bash
+        id: kcl
         env:
           SKIP_WASM_OPT: ${{ inputs.skip_wasm_opt && 'true' || '' }}
-        run: ./scripts/build-wasm.sh
+          GH_TOKEN: ${{ env.KCL_OPT_MODE == 'read' && github.token || '' }}
+        run: |
+          # wasm-pack owns Cargo, bindgen and flags. Only intercept its known Linux optimizer.
+          if [[ -n "$KCL_OPT_MODE" && -z "$SKIP_WASM_OPT" && "$RUNNER_OS-$RUNNER_ARCH" == Linux-X64 &&
+                "$(wasm-pack --version)" == 'wasm-pack 0.14.0' ]] &&
+             ! command -v wasm-opt && command -v gh && command -v node; then
+            export PATH="$PWD/.github/ci-cd-scripts/wasm-opt:$PATH"
+          else
+            unset GH_TOKEN
+          fi
+          ./scripts/build-wasm.sh
+
+      - name: Publish optimized KCL for identical inputs
+        if: env.KCL_OPT_MODE == 'publish' && steps.kcl.outputs.optimized != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.kcl.outputs.optimized }}
+          path: ${{ runner.temp }}/optimized-${{ github.run_id }}-${{ github.run_attempt }}.wasm
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build preview tessellator Wasm
         run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
