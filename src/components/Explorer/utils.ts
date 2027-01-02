@@ -391,6 +391,9 @@ export const copyPasteSourceAndTarget = (
   }
 
   const isFile = src.children === null
+  if (isFile && !collisionsToCheck.includes(possibleCopyPath)) {
+    return { src: src.path, target: possibleCopyPath }
+  }
   let uniquePath = getUniqueCopyPath(
     collisionsToCheck,
     possibleCopyPath,
