@@ -27,7 +27,6 @@ import type { ComponentType } from 'react'
  * One completed document update, delivered once to Code views, saving, and other
  * subscribers. Committing an interactive edit or undoing it can require several
  * CodeMirror transactions before the document and its history reach their final state.
- * This notification belongs to the editor contract independently of KclManager.
  */
 export interface EditorUpdate {
   /**
@@ -43,6 +42,12 @@ export interface EditorUpdate {
   readonly changes: ChangeSet
   /** Whether any transaction in this update changes the text. */
   readonly docChanged: boolean
+}
+
+/** The history field is opaque to the Editor. Its positions are only valid for the captured text. */
+export interface EditorHistorySnapshot {
+  text: string
+  field: unknown
 }
 
 /** One live working document, independent of the views displaying it. */
@@ -265,7 +270,9 @@ export interface EditorsService {
   openEditor: (
     src: string | undefined,
     contents: string | { bytes: Uint8Array; approvedBytes?: number },
-    opening?: OpenProjectSession
+    opening?: OpenProjectSession,
+    /** Restore CodeMirror history only when reopening the exact text of an undone deletion. */
+    restoredHistory?: EditorHistorySnapshot
   ) => Editor | Error
   /** Update an editor's source after a rename or reassociation; performs no file IO. */
   setSource: (id: symbol, src: string) => Error | undefined
