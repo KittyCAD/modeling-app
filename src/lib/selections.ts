@@ -383,7 +383,8 @@ async function getEngineRegionSelectionFromSegments(
 export async function getPrimitiveSelectionForEntity(
   entityId: string,
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>,
-  artifactGraph: ArtifactGraph
+  artifactGraph: ArtifactGraph,
+  edgeFallback?: NormalizableEdgeReference['topology_fallback']
 ): Promise<EnginePrimitiveSelection | null> {
   const websocketResponse = await engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
@@ -394,7 +395,21 @@ export async function getPrimitiveSelectionForEntity(
     },
   })
 
-  if (!isModelingResponse(websocketResponse)) return null
+  if (!isModelingResponse(websocketResponse)) {
+    return edgeFallback &&
+      artifactGraph.get(edgeFallback.parent_id)?.type === 'sweep' &&
+      Number.isInteger(edgeFallback.primitive_index) &&
+      edgeFallback.primitive_index >= 0 &&
+      edgeFallback.primitive_index <= 0xffffffff
+      ? {
+          type: 'enginePrimitive',
+          entityId,
+          parentEntityId: edgeFallback.parent_id,
+          primitiveIndex: edgeFallback.primitive_index,
+          primitiveType: 'edge',
+        }
+      : null
+  }
 
   const primitiveIndexResponse = websocketResponse.resp.data.modeling_response
   if (primitiveIndexResponse?.type !== 'entity_get_primitive_index') return null
@@ -1802,7 +1817,14 @@ export async function getEventForQueryEntityTypeWithPoint(
     const primitiveSel = await getPrimitiveSelectionForEntity(
       clickEntityId,
       engineCommandManager,
-      artifactGraph
+      artifactGraph,
+      reference.type === 'edge' &&
+        isArray(reference.side_faces) &&
+        reference.side_faces.length === 0 &&
+        entityRef.type === 'edge' &&
+        !entityRef.end_faces?.length
+        ? reference.topology_fallback
+        : undefined
     )
     if (
       primitiveSel &&
