@@ -645,14 +645,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     }
   }
 
-  // hideSeams argument from a string to boolean
-  let hideSeams: boolean | undefined
-  if ('hideSeams' in operation.labeledArgs && operation.labeledArgs.hideSeams) {
-    hideSeams =
-      code.slice(
-        ...operation.labeledArgs.hideSeams.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const hideSeams = extractBooleanArgument(operation, 'hideSeams')
 
   // bodyType argument from a string
   let bodyType: KclPreludeBodyType | undefined
@@ -729,19 +722,10 @@ const prepareToEditLoft: PrepareToEditCallback = async ({
     vDegree = result
   }
 
-  // bezApproximateRational argument from a string to boolean
-  let bezApproximateRational: boolean | undefined
-  if (
-    'bezApproximateRational' in operation.labeledArgs &&
-    operation.labeledArgs.bezApproximateRational
-  ) {
-    bezApproximateRational =
-      code.slice(
-        ...operation.labeledArgs.bezApproximateRational.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const bezApproximateRational = extractBooleanArgument(
+    operation,
+    'bezApproximateRational'
+  )
 
   // baseCurveIndex argument from a string to a KCL expression
   let baseCurveIndex: KclCommandValue | undefined
@@ -1453,13 +1437,7 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
     : emptySelections()
 
   // optional arguments
-  let sectional: boolean | undefined
-  if ('sectional' in operation.labeledArgs && operation.labeledArgs.sectional) {
-    sectional =
-      code.slice(
-        ...operation.labeledArgs.sectional.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const sectional = extractBooleanArgument(operation, 'sectional')
 
   const toleranceResult = await extractOptionalKclArgument(
     code,
@@ -1472,31 +1450,15 @@ const prepareToEditSweep: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  let translateProfileToPath: boolean | undefined
-  if (
-    'translateProfileToPath' in operation.labeledArgs &&
-    operation.labeledArgs.translateProfileToPath
-  ) {
-    translateProfileToPath =
-      code.slice(
-        ...operation.labeledArgs.translateProfileToPath.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const translateProfileToPath = extractBooleanArgument(
+    operation,
+    'translateProfileToPath'
+  )
 
-  let orientProfilePerpendicular: boolean | undefined
-  if (
-    'orientProfilePerpendicular' in operation.labeledArgs &&
-    operation.labeledArgs.orientProfilePerpendicular
-  ) {
-    orientProfilePerpendicular =
-      code.slice(
-        ...operation.labeledArgs.orientProfilePerpendicular.sourceRange.map(
-          boundToUtf16
-        )
-      ) === 'true'
-  }
+  const orientProfilePerpendicular = extractBooleanArgument(
+    operation,
+    'orientProfilePerpendicular'
+  )
 
   let relativeTo: SweepRelativeTo | undefined
   if (
@@ -1821,14 +1783,7 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
   }
   const tolerance = toleranceResult
 
-  // symmetric argument from a string to boolean
-  let symmetric: boolean | undefined
-  if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
-  }
+  const symmetric = extractBooleanArgument(operation, 'symmetric')
 
   // bidirectionalLength argument from a string to a KCL expression
   let bidirectionalAngle: KclCommandValue | undefined
