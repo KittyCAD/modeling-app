@@ -11,7 +11,7 @@ import {
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import type { EntityType } from '@kittycad/lib'
+import type { EntityType, WebSocketResponse } from '@kittycad/lib'
 import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
@@ -108,7 +108,9 @@ type RendererInternals = {
   nativePreviewBusy: boolean
   nativePreviewUnavailable: boolean
   nativePreviewNotice: HTMLDivElement | null
-  captureExecutionPreview: (command: EngineCommand) => Promise<void>
+  captureExecutionPreview: NonNullable<
+    ConnectionManager['executionBatchPreview']
+  >
   drawnFaces: DrawnFaces | null
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
@@ -217,6 +219,7 @@ function fixture(
     },
     systemDeps: { settings: {} },
     engineCommandManager: {
+      pendingCommands: {} as ConnectionManager['pendingCommands'],
       sendSceneCommand: vi.fn(),
       sendCommand: vi
         .fn()
@@ -1939,6 +1942,51 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
     for (const dispose of disposals) expect(dispose).toHaveBeenCalledOnce()
     expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('renders project previews and stops requesting them when the project reply arrives', async () => {
+    vi.useFakeTimers()
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const { pendingCommands, sendCommand } = f.manager.engineCommandManager
+    const response =
+      Promise.withResolvers<ReturnType<typeof nativeExportResponse>>()
+    pendingCommands.project = {
+      command: {
+        type: 'exec_kcl_project',
+        request_id: 'project',
+        project: { files: [], entrypoint: 'main.kcl' },
+      },
+      range: [0, 0, 0],
+      idToRangeMap: {},
+      ...Promise.withResolvers<[WebSocketResponse]>(),
+      isSceneCommand: false,
+    }
+    sendCommand.mockReturnValueOnce(response.promise)
+    f.manager.isExecutingSignal.value = true
+    try {
+      await f.state.captureExecutionPreview(pendingCommands.project.command)
+      expect(sendCommand).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(sendCommand).toHaveBeenCalledOnce()
+      expect(sendCommand.mock.calls[0][1].command).toMatchObject({
+        type: 'preview_export',
+        execution_id: 'project',
+      })
+
+      response.resolve(nativeExportResponse())
+      await vi.advanceTimersByTimeAsync(0)
+      worker.onmessage?.(previewWorkerResult(worker))
+      expect(f.state.executionPreviewModel).not.toBeNull()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(sendCommand).toHaveBeenCalledTimes(2)
+
+      delete pendingCommands.project
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(sendCommand).toHaveBeenCalledTimes(2)
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it('recovers worker failures with bounded retries and releases hung work', async () => {
