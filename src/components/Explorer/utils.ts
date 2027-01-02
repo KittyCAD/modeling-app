@@ -248,6 +248,15 @@ export const getUniqueCopyPath = (
   identifier: string,
   isFile: boolean
 ) => {
+  if (isFile && !getStringAfterLastSeparator(possibleCopyPath).includes('.')) {
+    const taken = new Set(possibleCollisions)
+    let candidate = possibleCopyPath
+    for (let i = 1; taken.has(candidate); i++) {
+      candidate = `${possibleCopyPath}${identifier}${i}`
+    }
+    return candidate
+  }
+
   const formattedPossibleCollisions = possibleCollisions.map((path) => {
     const hasPeriodIndex = path.lastIndexOf('.')
     const formattedPath =
