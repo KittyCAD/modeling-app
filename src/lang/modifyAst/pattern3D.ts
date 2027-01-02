@@ -13,8 +13,15 @@ import {
   insertVariableAndOffsetPathToNode,
   setCallInAst,
 } from '@src/lang/modifyAst'
-import { valueOrVariable } from '@src/lang/queryAst'
-import type { ArtifactGraph, PathToNode, Program } from '@src/lang/wasm'
+import { getNodeFromPath, valueOrVariable } from '@src/lang/queryAst'
+import { getVariableDeclaration } from '@src/lang/queryAst/getVariableDeclaration'
+import { findKwArg } from '@src/lang/util'
+import type {
+  ArtifactGraph,
+  CallExpressionKw,
+  PathToNode,
+  Program,
+} from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
@@ -118,24 +125,27 @@ export function addPatternCircular3D({
   const arcDegreesExpr = arcDegrees
     ? [createLabeledArg('arcDegrees', valueOrVariable(arcDegrees))]
     : []
-  const rotateDuplicatesExpr =
-    rotateDuplicates !== undefined
-      ? [
-          createLabeledArg(
-            'rotateDuplicates',
-            createLiteral(rotateDuplicates, wasmInstance)
-          ),
-        ]
-      : []
-  const useOriginalExpr =
-    useOriginal !== undefined
-      ? [
-          createLabeledArg(
-            'useOriginal',
-            createLiteral(useOriginal, wasmInstance)
-          ),
-        ]
-      : []
+  const original = mNodeToEdit
+    ? getNodeFromPath<CallExpressionKw>(
+        modifiedAst,
+        mNodeToEdit,
+        wasmInstance,
+        'CallExpressionKw'
+      )
+    : undefined
+  function option(label: string, value: boolean | undefined) {
+    if (value === undefined) return []
+    // The dialog sends booleans even when only the instance count changed.
+    const arg =
+      original && !err(original) ? findKwArg(label, original.node) : undefined
+    if (arg?.type === 'Name' && !arg.abs_path && arg.path.length === 0) {
+      const init = getVariableDeclaration(ast, arg.name.name)?.declaration.init
+      if (init?.type === 'Literal' && init.value === value) {
+        return [createLabeledArg(label, arg)]
+      }
+    }
+    return [createLabeledArg(label, createLiteral(value, wasmInstance))]
+  }
 
   const solidsExpr = createVariableExpressionsArray(vars.exprs)
   const call = createCallExpressionStdLibKw(
@@ -146,8 +156,8 @@ export function addPatternCircular3D({
       createLabeledArg('axis', axisExpr),
       createLabeledArg('center', centerExpr),
       ...arcDegreesExpr,
-      ...rotateDuplicatesExpr,
-      ...useOriginalExpr,
+      ...option('rotateDuplicates', rotateDuplicates),
+      ...option('useOriginal', useOriginal),
     ]
   )
 
