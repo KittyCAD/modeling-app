@@ -288,7 +288,7 @@ export class ConnectionManager extends EventTarget {
     this.lastConnectionError = undefined
   }
 
-  executionBatchPreview?: (command: EngineCommand) => Promise<void>
+  executionBatchPreview?: (command: PendingMessage['command']) => Promise<void>
   endExecutionPreview?: () => void
 
   trackExecution(): () => void {
@@ -2070,7 +2070,7 @@ export class ConnectionManager extends EventTarget {
       })
   }
 
-  private offerExecutionPreview(command: EngineCommand) {
+  private offerExecutionPreview(command: PendingMessage['command']) {
     if (this.executionIsStale || this.activeExecutions.size === 0) return
     for (const target of this.previewTargets) {
       try {
@@ -2124,11 +2124,18 @@ export class ConnectionManager extends EventTarget {
       ) {
         for (const target of this.previewTargets) target.endExecutionPreview?.()
       }
-      const resp = await this.sendCommand(id, {
+      const response = this.sendCommand(id, {
         command,
         range,
         idToRangeMap,
       })
+      if (
+        command.type === 'exec_kcl_project' &&
+        this.pendingCommands[id]?.command === command
+      ) {
+        this.offerExecutionPreview(command)
+      }
+      const resp = await response
       if (
         command.type === 'modeling_cmd_batch_req' ||
         (command.type === 'modeling_cmd_req' &&

@@ -53,7 +53,6 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
@@ -67,6 +66,7 @@ import {
   GRID_OBJECT_ID,
   GRID_TEXT_OBJECT_ID,
 } from '@src/lib/engineConnection/connectionManager'
+import type { PendingMessage } from '@src/lib/engineConnection/utils'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
@@ -348,7 +348,7 @@ export class LocalRenderer {
   private nativePreviewNotice: HTMLDivElement | null = null
   private nativePreviewRevision = 0
   private executionPreviewModel: Object3D | null = null
-  private pendingExecutionPreview: EngineCommand | null = null
+  private pendingExecutionPreview: PendingMessage['command'] | null = null
   private executionPreviewTimer: ReturnType<typeof setTimeout> | undefined
   private executionPreviewInFlight = false
   private executionPreviewEnded = false
@@ -1810,6 +1810,8 @@ export class LocalRenderer {
   private deferExecutionPreview() {
     if (this.executionPreviewTimer !== undefined) return
     const version = this.executionVersion
+    const minimumDelay =
+      this.pendingExecutionPreview?.type === 'exec_kcl_project' ? 1000 : 50
     this.executionPreviewTimer = setTimeout(
       () => {
         this.executionPreviewTimer = undefined
@@ -1822,13 +1824,19 @@ export class LocalRenderer {
           this.pendingExecutionPreview = null
           return
         }
-        if (pending) void this.captureExecutionPreview(pending)
+        if (pending) void this.captureExecutionPreview(pending, false)
       },
-      Math.max(50, this.nextExecutionPreviewAt - performance.now())
+      Math.max(minimumDelay, this.nextExecutionPreviewAt - performance.now())
     )
   }
 
-  private readonly captureExecutionPreview = async (command: EngineCommand) => {
+  private readonly captureExecutionPreview = async (
+    command: PendingMessage['command'],
+    deferProject = true
+  ) => {
+    const executionId =
+      command.type === 'exec_kcl_project' ? command.request_id : undefined
+    const pendingCommands = this.host.commands.pendingCommands
     const commands =
       command.type === 'modeling_cmd_batch_req'
         ? command.requests.map((request) => request.cmd)
@@ -1839,10 +1847,12 @@ export class LocalRenderer {
       this.executionPreviewEnded ||
       this.host.commands.executionIsStale ||
       this.previewExportUnsupported ||
-      this.previewSizeLimitReached
+      this.previewSizeLimitReached ||
+      (executionId && pendingCommands[executionId]?.command !== command)
     )
       return
     if (
+      !executionId &&
       !commands.some((cmd) => {
         if (
           cmd.type === 'object_visible' &&
@@ -1857,6 +1867,7 @@ export class LocalRenderer {
     )
       return
     if (
+      (executionId && deferProject) ||
       !this.gpu ||
       this.disposed ||
       !this.host.executing.peek() ||
@@ -1877,7 +1888,17 @@ export class LocalRenderer {
     }
 
     this.cancelDeferredPreview()
-    await this.requestNativePreview()
+    const version = this.executionVersion
+    await this.requestNativePreview(executionId)
+    if (
+      executionId &&
+      version === this.executionVersion &&
+      pendingCommands[executionId]?.command === command &&
+      !this.disposed
+    ) {
+      this.pendingExecutionPreview = command
+      this.deferExecutionPreview()
+    }
   }
 
   private canAcceptPreview(version: number) {
@@ -1892,27 +1913,36 @@ export class LocalRenderer {
     )
   }
 
-  private async requestNativePreview() {
+  private async requestNativePreview(executionId?: string) {
     const version = this.executionVersion
     const connectionId = this.host.commands.connection?.id
     const startedAt = performance.now()
     this.executionPreviewInFlight = true
     try {
       const id = uuidv4()
-      const [response] = await this.host.commands.sendCommand(
-        id,
-        {
-          command: {
-            type: 'preview_export',
-            compression: 'zstd',
-            max_bytes: MAX_PREVIEW_BYTES,
-            request_id: id,
+      const pending = executionId
+        ? Object.values(this.host.commands.pendingCommands).find(
+            ({ command }) =>
+              command.type === 'preview_export' &&
+              command.execution_id === executionId
+          )
+        : undefined
+      const [response] = await (pending?.promise ??
+        this.host.commands.sendCommand(
+          id,
+          {
+            command: {
+              type: 'preview_export',
+              compression: 'zstd',
+              max_bytes: MAX_PREVIEW_BYTES,
+              request_id: id,
+              execution_id: executionId,
+            },
+            range: [0, 0, 0],
+            idToRangeMap: {},
           },
-          range: [0, 0, 0],
-          idToRangeMap: {},
-        },
-        true
-      )
+          true
+        ))
       if (
         !this.canAcceptPreview(version) ||
         connectionId !== this.host.commands.connection?.id ||
@@ -1941,6 +1971,15 @@ export class LocalRenderer {
             isArray(response.errors) &&
             response.errors.some((e) => isRecord(e) && matches(e))
         )
+      if (
+        executionId &&
+        hasError(
+          (e) =>
+            e.message === 'KCL execution finished before the next preview' ||
+            e.message === 'The requested KCL execution is not active'
+        )
+      )
+        return
       if (
         connectionId !== undefined &&
         hasError((e) => e.error_code === 'invalid_json')

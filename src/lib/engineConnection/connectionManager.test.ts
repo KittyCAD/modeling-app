@@ -1196,7 +1196,11 @@ describe('ConnectionManager', () => {
   it.each(['live', 'aborted'])('routes %s project results', async (state) => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
-    addConnectedState(manager).send = vi.fn()
+    const send = vi.fn()
+    addConnectedState(manager).send = send
+    const preview = vi.fn(async () => {})
+    manager.executionBatchPreview = preview
+    const stopTracking = manager.trackExecution()
     const sendResponse = vi.fn(async () => {})
     const receive = manager.createMessageHandler({ sendResponse })
     const result = manager.sendModelingCommandFromWasm(
@@ -1209,6 +1213,10 @@ describe('ConnectionManager', () => {
       }),
       '{}'
     )
+    expect(preview).toHaveBeenCalledExactlyOnceWith(
+      manager.pendingCommands.project.command
+    )
+    expect(send).toHaveBeenCalledBefore(preview)
     const reply = {
       success: true,
       request_id: 'project',
@@ -1222,6 +1230,7 @@ describe('ConnectionManager', () => {
     if (state === 'live') expect(await result).toEqual(encode(reply))
     expect(sendResponse).not.toHaveBeenCalled()
     expect(manager.pendingCommands).toEqual({})
+    stopTracking()
   })
 
   it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
