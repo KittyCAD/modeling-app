@@ -426,3 +426,139 @@ test('manual A/A rejects independently valid builds with different bytes', (t) =
   git(root, 'checkout', '--detach', base)
   assert.throws(() => verifyPair(baseRoot, root, plan), /Application commit/)
 })
+
+test('only an exact main candidate supplies a complete, verified base', (t) => {
+  const { restore } = require('./reuse-wasm.cjs')
+  const { root, baseRoot: producer, base, candidate } = fixture(t)
+  const consumer = path.join(root, '..', 'consumer')
+  git(root, 'worktree', 'add', '--detach', consumer, base)
+  const tools = {
+    node: process.version,
+    rust: 'rustc test',
+    wasmPack: 'wasm-pack test',
+  }
+  const run = {
+    id: 123,
+    event: 'push',
+    head_branch: 'main',
+    conclusion: 'success',
+    head_sha: base,
+    head_repository: {
+      full_name: process.env.GITHUB_REPOSITORY ?? 'KittyCAD/modeling-app',
+    },
+    path: '.github/workflows/interaction-performance-regression.yml',
+  }
+  const parts = {
+    wasm: 'rust/kcl-wasm-lib/pkg',
+    'ts-rs-bindings': 'rust/kcl-lib/bindings',
+    'display-tessellation': 'rust/display-tessellation/pkg',
+    'preview-reader': 'public/preview-rhino',
+  }
+  for (const app of [producer, consumer]) {
+    write(app, 'rust/display-tessellation/Cargo.toml', 'present')
+    write(app, 'tools/preview-3dm/build.sh', 'present')
+  }
+  write(
+    producer,
+    'rust/display-tessellation/pkg/display_tessellation_bg.wasm',
+    'display'
+  )
+  write(producer, 'public/preview-rhino/reader.mjs', 'reader')
+  write(producer, 'public/preview-rhino/reader.wasm', 'reader binary')
+  artifacts(producer)
+  const manifest = createWasmManifest(producer, tools)
+
+  let downloads = 0
+  const request =
+    (change = {}, modify = () => {}) =>
+    (command, ...args) => {
+      if (command === 'api') {
+        return JSON.stringify({ workflow_runs: [{ ...run, ...change }] })
+      }
+      downloads++
+      const stage = args[args.indexOf('--dir') + 1]
+      for (const [key, dir] of Object.entries(parts)) {
+        const name = `prepared-${key}-interaction-candidate`
+        if (args.includes(name)) {
+          fs.cpSync(path.join(producer, dir), path.join(stage, name), {
+            recursive: true,
+          })
+        }
+      }
+      modify(stage)
+    }
+
+  for (const change of [
+    { event: 'pull_request' },
+    { head_branch: 'topic' },
+    { head_sha: candidate },
+    { conclusion: 'failure' },
+    { path: 'another-workflow.yml' },
+    { head_repository: { full_name: 'fork/app' } },
+  ]) {
+    assert.equal(restore(consumer, tools, request(change)), false)
+  }
+  assert.equal(downloads, 0)
+  assert.equal(
+    restore(consumer, tools, () => {
+      throw new Error('expired')
+    }),
+    false
+  )
+  assert.equal(
+    restore(consumer, { ...tools, rust: 'different' }, request()),
+    false
+  )
+  for (const file of [
+    'wasm-interaction-candidate/kcl_wasm_lib_bg.wasm',
+    'ts-rs-bindings-interaction-candidate/Settings.ts',
+    'display-tessellation-interaction-candidate/display_tessellation_bg.wasm',
+    'preview-reader-interaction-candidate/reader.wasm',
+  ]) {
+    const corrupt = request({}, (stage) =>
+      fs.unlinkSync(path.join(stage, 'prepared-' + file))
+    )
+    assert.equal(restore(consumer, tools, corrupt), false)
+  }
+  for (const key of [
+    'flags',
+    'recipe',
+    'platform',
+    'sourceTree',
+    'lockfiles',
+  ]) {
+    const changed = request({}, (stage) =>
+      write(
+        stage,
+        'prepared-wasm-interaction-candidate/interaction-wasm-manifest.json',
+        JSON.stringify({ ...manifest, [key]: 'changed' })
+      )
+    )
+    assert.equal(restore(consumer, tools, changed), false)
+  }
+  for (const dir of Object.values(parts)) {
+    assert.equal(fs.existsSync(path.join(consumer, dir)), false)
+  }
+  assert.equal(restore(consumer, tools, request()), true)
+  assert.deepEqual(createWasmManifest(consumer, tools), manifest)
+  assert.equal(fs.existsSync(path.join(consumer, '.vite')), false)
+
+  const verify = () =>
+    execFileSync(
+      process.execPath,
+      [require.resolve('./build-comparison.cjs'), 'verify-previews', '.'],
+      { cwd: consumer, stdio: 'pipe' }
+    )
+  verify()
+  for (const file of [
+    'rust/display-tessellation/pkg/display_tessellation_bg.wasm',
+    'public/preview-rhino/reader.mjs',
+    'public/preview-rhino/reader.wasm',
+  ]) {
+    const target = path.join(consumer, file)
+    const original = fs.readFileSync(target)
+    fs.appendFileSync(target, 'changed after upload')
+    assert.throws(verify, /Preview artifacts/, file)
+    fs.writeFileSync(target, original)
+  }
+})

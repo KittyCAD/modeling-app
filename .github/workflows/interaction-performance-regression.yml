@@ -76,6 +76,9 @@ jobs:
 
   build-wasm:
     needs: resolve
+    permissions:
+      contents: read
+      actions: read # Download prepared artifacts from a successful push to main.
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1
     strategy:
       fail-fast: false
