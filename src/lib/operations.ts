@@ -3854,6 +3854,35 @@ export async function enterEditFlow({
     }
   }
 
+  if (
+    operation.type === 'StdLibCall' &&
+    operation.name === 'extrude' &&
+    ast &&
+    isTopLevelModule(operation.sourceRange)
+  ) {
+    const call = getNodeFromPath<CallExpressionKw>(
+      ast,
+      pathToNodeFromRustNodePath(operation.nodePath),
+      await rustContext.wasmInstancePromise
+    )
+    if (
+      isErr(call) ||
+      call.node.type !== 'CallExpressionKw' ||
+      call.node.callee.name.name !== operation.name
+    ) {
+      return new Error('Could not find the extrusion to edit')
+    }
+    operation = { ...operation, labeledArgs: { ...operation.labeledArgs } }
+    for (const { label, arg } of call.node.arguments) {
+      if (label && operation.labeledArgs[label.name]) {
+        operation.labeledArgs[label.name] = {
+          ...operation.labeledArgs[label.name],
+          sourceRange: [arg.start, arg.end, arg.moduleId],
+        }
+      }
+    }
+  }
+
   // Begin StdLibCall processing
   if (operation.type !== 'StdLibCall') {
     return new Error(
