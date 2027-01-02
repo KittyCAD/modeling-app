@@ -10,10 +10,21 @@ export class SocketConnectionError extends Error {
   }
 }
 
+export function sendAuthorization(ws: WebSocket, token: string) {
+  ws.send(
+    JSON.stringify({
+      type: 'headers',
+      headers: { Authorization: 'Bearer ' + token },
+    })
+  )
+}
+
+/** Pass a token for proactive authentication. Challenge-based protocols
+ * open without one and send credentials only if the server requests them. */
 export function Socket<T extends WebSocket>(
   WsClass: new (url: string) => T,
   urlOrPath: string,
-  token: string,
+  token: string | undefined,
   signal?: AbortSignal
 ): Promise<T> {
   const { promise, resolve, reject } = promiseFactory<T>()
@@ -48,14 +59,7 @@ export function Socket<T extends WebSocket>(
     if (!finishPending()) {
       return
     }
-    ws.send(
-      JSON.stringify({
-        type: 'headers',
-        headers: {
-          Authorization: 'Bearer ' + token,
-        },
-      })
-    )
+    if (token !== undefined) sendAuthorization(ws, token)
     resolve(ws)
   })
 

@@ -1,0 +1,14 @@
+.area {
+  container-type: inline-size;
+  --column: calc(min(100cqi, 48rem) - 1.5rem);
+}
+.area > :not([role="log"], .queue),
+.queue > * {
+  width: min(100%, var(--column));
+  margin-inline: auto;
+}
+.queue {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  overflow-wrap: anywhere;
+}
