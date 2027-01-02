@@ -1,4 +1,5 @@
-import { runCommand } from '@src/lib/commands/operation'
+import { Effect } from 'effect'
+import { runCommand, runOperation } from '@src/lib/commands/operation'
 import { signal } from '@preact/signals-core'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
@@ -149,6 +150,39 @@ function projectOptions(
 }
 
 describe('project command config', () => {
+  it('opens an unlisted desktop folder by address and leaves selection alone on cancel', async () => {
+    const open = vi
+      .fn()
+      .mockResolvedValueOnce({ canceled: true, filePaths: [] })
+      .mockResolvedValueOnce({
+        canceled: false,
+        filePaths: ['/other/My parts'],
+      })
+    const navigate = vi.fn()
+    vi.stubGlobal('electron', { open })
+    const agent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Electron')
+    try {
+      const command = createProjectCommands({
+        ...createCommandDependencies(),
+        workspaceNavigation: () => navigate,
+      }).find((command) => command.name === 'Open folder')
+      if (!command) throw new Error('Open Folder command missing')
+      const prepared = await Effect.runPromise(command.operation.prepare({}))
+      expect(open).not.toHaveBeenCalled()
+      await runOperation(prepared)
+      expect(open).toHaveBeenCalledOnce()
+      expect(navigate).not.toHaveBeenCalled()
+      await runCommand(command)
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(
+        '/local/%2Fother%2FMy%20parts'
+      )
+    } finally {
+      agent.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
   it('keeps URL import registered but hidden from search', () => {
     const commands = createProjectCommands({
       ...createCommandDependencies(),

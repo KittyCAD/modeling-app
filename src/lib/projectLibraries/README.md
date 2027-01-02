@@ -17,6 +17,18 @@ presentation.
   in its **Cloud Libraries** section on Home. Its refresh operation reloads the
   cloud library catalog and projects.
 
+## Local discovery
+
+Both configured libraries and Project Operations use [the directory scanner](directoryScanner.ts).
+Only the library root is enumerated. For each visible immediate subdirectory,
+check for a root `project.toml` or `main.kcl`. Keep inaccessible folders visible
+so Home can explain access problems. A configured entrypoint is a hint. Resolving
+it, counting files and computing the latest edit across a tree require opening
+the project. Leave those facts unknown during discovery.
+
+Use **Open Folder** on desktop for a project without either marker. The command
+navigates directly to the chosen folder without adding it to a library.
+
 ## How Home assembles the list
 
 [`projectLibrariesFromSettings`](index.ts) combines configured libraries with
