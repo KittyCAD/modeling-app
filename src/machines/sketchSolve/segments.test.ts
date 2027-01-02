@@ -248,6 +248,20 @@ describe('deriveSegmentFreedom', () => {
       expect(deriveSegmentFreedom(line, [other, start, end, line])).toBe('Free')
     })
 
+    it('resolves indexed and misplaced points across holes in a sparse array', () => {
+      const objects: ApiObject[] = []
+      objects[2] = createPointObject(2, 'Fixed')
+      objects[4] = createPointObject(5, 'Conflict')
+      objects[5] = createPointObject(4, 'Free')
+
+      expect(
+        deriveSegmentFreedom(createLineSegmentObject(6, 2, 4), objects)
+      ).toBe('Free')
+      expect(
+        deriveSegmentFreedom(createLineSegmentObject(7, 2, 3), objects)
+      ).toBe('Fixed')
+    })
+
     it('should return Fixed when both points are Fixed', () => {
       const startPoint = createPointObject(1, 'Fixed')
       const endPoint = createPointObject(2, 'Fixed')
