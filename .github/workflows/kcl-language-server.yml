@@ -62,7 +62,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew update
       - name: Install Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache-workspaces: rust
           rustflags: ""
@@ -132,7 +132,7 @@ jobs:
         if: runner.os == 'macOS'
         run: brew update
       - name: Install rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           cache: false
           components: rust-src
@@ -265,7 +265,7 @@ jobs:
         run: |
           rm rust/rust-toolchain.toml
       - name: Install rust
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.2
         with:
           # The Namespace volume below handles caching. This cache cannot:
           # it runs `tar --posix`, which Alpine's BusyBox tar rejects.
