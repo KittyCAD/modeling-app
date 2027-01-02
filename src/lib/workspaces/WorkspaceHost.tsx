@@ -116,7 +116,7 @@ type Host = {
 
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
-  toggle: (item: LayoutLeaf) => void
+  toggle: (item: LayoutLeaf, fromKeyboard: boolean) => void
   documentHistory: boolean
   primary: Set<string>
   contextFor: (item: LayoutLeaf) => AreaContext
@@ -543,7 +543,7 @@ function AreaHeader({
         data-collapse=""
         aria-expanded={!layout.collapsed}
         className="relative m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-        onClick={() => host.toggle(layout)}
+        onClick={(event) => host.toggle(layout, event.detail === 0)}
       >
         <AreaToggleIcon collapsed={!!layout.collapsed} />
         {layout.collapsed && <CollapsedBadge area={area} />}
@@ -785,8 +785,10 @@ function Rail({
               aria-label={action}
               aria-expanded={swapping ? undefined : false}
               title={swapping ? action : label}
-              onClick={() =>
-                swapping ? host.edit.drop(item, 'swap') : host.toggle(item)
+              onClick={(event) =>
+                swapping
+                  ? host.edit.drop(item, 'swap')
+                  : host.toggle(item, event.detail === 0)
               }
               className="relative m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
             >
@@ -1079,6 +1081,18 @@ export function WorkspaceHost({
     return () => cancelAnimationFrame(frame)
   }, [request, arrangement, placement, reduceMotion])
   const drag = useLayoutDrag(layout, disabled, update)
+  // Toggling can replace the header with a rail or detach the focused Area.
+  const toggleFocus = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const id = toggleFocus.current
+    toggleFocus.current = null
+    if (id === null || document.activeElement !== document.body) return
+    drag.surface.current
+      ?.querySelector<HTMLButtonElement>(
+        `button[data-area-instance="${CSS.escape(id)}"]`
+      )
+      ?.focus({ preventScroll: true })
+  }, [layout, drag.surface])
   useLayoutEffect(() => {
     const surface = drag.surface.current
     if (!source || !surface) return
@@ -1176,13 +1190,15 @@ export function WorkspaceHost({
     targets,
     duplicates,
     primary,
-    toggle: (item) =>
+    toggle: (item, fromKeyboard) => {
+      toggleFocus.current = fromKeyboard ? item.id : null
       update(
         updateLayout(layout, item.id, () => ({
           ...item,
           collapsed: !item.collapsed,
         }))
-      ),
+      )
+    },
     change: (id, change) => update(updateLayout(layout, id, change)),
   }
   return (
